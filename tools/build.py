@@ -1,0 +1,13 @@
+"""Build index.html from src/app.html and src/catalog.js.
+
+Usage: python tools/build.py
+"""
+from pathlib import Path
+
+root = Path(__file__).resolve().parent.parent
+app = (root / "src" / "app.html").read_text(encoding="utf-8")
+catalog = (root / "src" / "catalog.js").read_text(encoding="utf-8")
+if "/*CATALOG*/" not in app:
+    raise SystemExit("src/app.html is missing the /*CATALOG*/ placeholder")
+(root / "index.html").write_text(app.replace("/*CATALOG*/", catalog), encoding="utf-8")
+print("Built index.html")
