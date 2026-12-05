@@ -1,0 +1,8 @@
+services:
+  bunyaad:
+    build: .
+    image: bunyaad-studio:latest
+    container_name: bunyaad-studio
+    ports:
+      - "8080:8080"
+    restart: unless-stopped

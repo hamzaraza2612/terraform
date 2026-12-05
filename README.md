@@ -15,6 +15,17 @@ No install needed. It is a single HTML file.
   python3 -m http.server 8000
   # open http://localhost:8000
   ```
+- **Docker:**
+  ```bash
+  docker compose up -d --build
+  # open http://localhost:8080
+  ```
+  or without Compose:
+  ```bash
+  docker build -t bunyaad-studio .
+  docker run -d -p 8080:8080 --name bunyaad-studio bunyaad-studio
+  ```
+  Stop with `docker compose down` (or `docker rm -f bunyaad-studio`). The image builds `index.html` from `src/`, serves it with nginx as a non-root user on port 8080, and exposes a health check at `/healthz`.
 - **GitHub Pages:** Settings → Pages → Deploy from branch → select the branch and `/ (root)`. The app is then live at `https://<user>.github.io/terraform/`.
 
 ## What it does
@@ -41,6 +52,9 @@ src/app.html        UI and engine (contains a /*CATALOG*/ placeholder)
 src/catalog.js      service catalog, prices and outputs per cloud
 tools/build.py      combines src/ into index.html
 tests/              browser tests (Playwright)
+Dockerfile          two-stage image: build with Python, serve with nginx
+docker/nginx.conf   nginx site config (gzip, security headers, /healthz)
+docker-compose.yml  one-command local run
 ```
 
 After editing anything in `src/`, rebuild:
