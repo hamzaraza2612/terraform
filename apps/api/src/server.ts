@@ -13,7 +13,7 @@ import { migrate } from './migrate.js';
 import { closeDb, q } from './db.js';
 import authRoutes from './routes/auth.js';
 import orgRoutes from './routes/orgs.js';
-import projectRoutes from './routes/projects.js';
+import projectRoutes, { variableRoutes } from './routes/projects.js';
 import gitRoutes from './routes/git.js';
 import pricingRoutes from './routes/pricing.js';
 import billingRoutes from './routes/billing.js';
@@ -73,6 +73,7 @@ export async function build(opts: { logger?: boolean } = {}): Promise<FastifyIns
   await app.register(authRoutes);
   await app.register(orgRoutes);
   await app.register(projectRoutes);
+  await app.register(variableRoutes);
   await app.register(gitRoutes);
   await app.register(pricingRoutes);
   await app.register(billingRoutes);

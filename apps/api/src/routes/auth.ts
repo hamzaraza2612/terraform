@@ -79,6 +79,8 @@ export default async function routes(app: FastifyInstance) {
     return reply.redirect('/?auth=ok');
   });
 
+  app.get('/api/auth/providers', async () => ({ password: true, magic_link: true, github: Boolean(config.github.clientId) }));
+
   app.post('/api/auth/logout', async (req, reply) => { await endSession(req, reply); return { ok: true }; });
 
   app.get('/api/me', async (req) => me((await requireUser(req)).userId));

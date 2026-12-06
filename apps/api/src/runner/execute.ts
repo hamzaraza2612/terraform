@@ -13,6 +13,8 @@ export interface Job {
   backend: { address: string; password: string };
   oidc?: { token: string; audience: string };
   cloud_auth: Record<string, string>;
+  environment?: string;
+  variables?: Record<string, { value: string; sensitive: boolean }>;
 }
 
 export interface RunResult { ok: boolean; exitCode: number; summary: { add: number; change: number; destroy: number; drift?: boolean; error?: string } }
@@ -91,8 +93,10 @@ export async function execute(job: Job, o: ExecOptions, log: (line: string) => v
   const dir = prepare(job, o.workRoot);
   const inner = o.mode === 'docker' ? '/work' : dir;
   if (job.cloud_auth?.gcp_workload_provider && job.oidc) writeFileSync(join(dir, '.bunyaad/gcp.json'), gcpCredentialConfig(job, inner));
-  const env = { ...backendEnv(job), ...cloudEnv(job, inner) };
-  const secrets = [job.backend.password, job.oidc?.token ?? ''];
+  const vars = Object.fromEntries(Object.entries(job.variables ?? {}).map(([k, x]) => [`TF_VAR_${k}`, x.value]));
+  const env = { ...backendEnv(job), ...cloudEnv(job, inner), ...vars };
+  const secrets = [job.backend.password, job.oidc?.token ?? '', ...Object.values(job.variables ?? {}).filter(x => x.sensitive && x.value.length >= 4).map(x => x.value)];
+  const varFile = job.environment && job.files[`envs/${job.environment}.tfvars`] ? [`-var-file=envs/${job.environment}.tfvars`] : [];
   const deadline = Date.now() + o.timeoutMin * 60e3;
   if (o.mode === 'docker' && process.getuid?.() === 0) chownTree(dir, 1000, 1000);
   const tofu = (args: string[], lg: (l: string) => void = log) => {
@@ -110,11 +114,11 @@ export async function execute(job: Job, o: ExecOptions, log: (line: string) => v
     if (code !== 0) return { ok: false, exitCode: code, summary: { ...summary, error: 'init failed' } };
     if (job.kind === 'drift') {
       log('$ tofu plan -refresh-only -detailed-exitcode');
-      code = await tofu(['plan', '-refresh-only', '-input=false', '-detailed-exitcode', '-lock-timeout=60s']);
+      code = await tofu(['plan', '-refresh-only', '-input=false', '-detailed-exitcode', '-lock-timeout=60s', ...varFile]);
       summary.drift = code === 2;
       return { ok: code === 0 || code === 2, exitCode: code, summary };
     }
-    const planArgs = ['plan', '-input=false', '-out=bunyaad.plan', '-detailed-exitcode', '-lock-timeout=60s', ...(job.kind === 'destroy' ? ['-destroy'] : [])];
+    const planArgs = ['plan', '-input=false', '-out=bunyaad.plan', '-detailed-exitcode', '-lock-timeout=60s', ...varFile, ...(job.kind === 'destroy' ? ['-destroy'] : [])];
     log(`$ tofu ${planArgs.join(' ')}`);
     code = await tofu(planArgs);
     if (code !== 0 && code !== 2) return { ok: false, exitCode: code, summary: { ...summary, error: 'plan failed' } };

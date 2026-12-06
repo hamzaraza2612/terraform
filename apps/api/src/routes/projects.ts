@@ -1,6 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { withOrg } from '../db.js';
+import { newToken, seal, unseal } from '../crypto.js';
 import { HttpError, requireOrg } from '../auth.js';
 import { audit } from '../audit.js';
 import { has, LimitError, planOf } from '../plans.js';
@@ -51,8 +52,12 @@ export default async function routes(app: FastifyInstance) {
         if (e.code === '23505') throw new HttpError(409, 'name_taken', 'A project with this name already exists');
         throw e;
       }
-      for (const [env, approval] of [['dev', false], ['staging', false], ['prod', true]] as const)
-        await tx.query('INSERT INTO environments (org_id, project_id, name, requires_approval) VALUES (app_org(), $1, $2, $3)', [p.id, env, approval]);
+      for (const [env, approval] of [['dev', false], ['staging', false], ['prod', true]] as const) {
+        // OpenTofu client-side state encryption gets its own random passphrase per environment.
+        const vars = { state_passphrase: { value: newToken(), sensitive: true } };
+        await tx.query('INSERT INTO environments (org_id, project_id, name, requires_approval, variables_sealed) VALUES (app_org(), $1, $2, $3, $4)',
+          [p.id, env, approval, seal(req.org!.id, JSON.stringify(vars))]);
+      }
       await audit(tx, req, 'project.create', { type: 'project', id: p.id }, { name: b.name, cloud: b.cloud });
       return { project: p };
     });
@@ -202,6 +207,53 @@ export default async function routes(app: FastifyInstance) {
       }
       await audit(tx, req, 'environment.update', { type: 'environment', id: envId }, b);
       return { environment: (await tx.query('SELECT * FROM environments WHERE id = $1', [envId])).rows[0] };
+    });
+  });
+}
+
+export type Vars = Record<string, { value: string; sensitive: boolean }>;
+export function readVars(orgId: string, sealed: Buffer | null): Vars {
+  return sealed ? JSON.parse(unseal(orgId, sealed).toString()) : {};
+}
+
+export async function variableRoutes(app: FastifyInstance) {
+  const VarName = z.string().regex(/^[A-Za-z_][A-Za-z0-9_]{0,63}$/);
+  // Sensitive values are never sent back; only their names.
+  app.get('/api/orgs/:orgId/projects/:projectId/environments/:envId/variables', async (req) => {
+    const o = await requireOrg(req, 'developer');
+    const envId = Uuid.parse((req.params as any).envId);
+    return withOrg(o.id, async tx => {
+      const e = (await tx.query('SELECT variables_sealed FROM environments WHERE id = $1 AND project_id = $2', [envId, projectParam(req)])).rows[0];
+      if (!e) throw new HttpError(404, 'not_found', 'Environment not found');
+      const v = readVars(o.id, e.variables_sealed);
+      return { variables: Object.entries(v).map(([name, x]) => ({ name, sensitive: x.sensitive, value: x.sensitive ? null : x.value })) };
+    });
+  });
+  app.put('/api/orgs/:orgId/projects/:projectId/environments/:envId/variables/:name', async (req) => {
+    const o = await requireOrg(req, 'admin');
+    const envId = Uuid.parse((req.params as any).envId), name = VarName.parse((req.params as any).name);
+    const b = z.object({ value: z.string().max(32768), sensitive: z.boolean().default(false) }).parse(req.body);
+    return withOrg(o.id, async tx => {
+      const e = (await tx.query('SELECT variables_sealed FROM environments WHERE id = $1 AND project_id = $2 FOR UPDATE', [envId, projectParam(req)])).rows[0];
+      if (!e) throw new HttpError(404, 'not_found', 'Environment not found');
+      const v = readVars(o.id, e.variables_sealed);
+      v[name] = { value: b.value, sensitive: b.sensitive };
+      await tx.query('UPDATE environments SET variables_sealed = $2 WHERE id = $1', [envId, seal(o.id, JSON.stringify(v))]);
+      await audit(tx, req, 'variable.set', { type: 'environment', id: envId }, { name, sensitive: b.sensitive });
+      return { ok: true };
+    });
+  });
+  app.delete('/api/orgs/:orgId/projects/:projectId/environments/:envId/variables/:name', async (req) => {
+    const o = await requireOrg(req, 'admin');
+    const envId = Uuid.parse((req.params as any).envId), name = VarName.parse((req.params as any).name);
+    return withOrg(o.id, async tx => {
+      const e = (await tx.query('SELECT variables_sealed FROM environments WHERE id = $1 AND project_id = $2 FOR UPDATE', [envId, projectParam(req)])).rows[0];
+      if (!e) throw new HttpError(404, 'not_found', 'Environment not found');
+      const v = readVars(o.id, e.variables_sealed);
+      delete v[name];
+      await tx.query('UPDATE environments SET variables_sealed = $2 WHERE id = $1', [envId, seal(o.id, JSON.stringify(v))]);
+      await audit(tx, req, 'variable.delete', { type: 'environment', id: envId }, { name });
+      return { ok: true };
     });
   });
 }

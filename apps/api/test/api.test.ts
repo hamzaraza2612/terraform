@@ -341,3 +341,34 @@ test('business plan: drift checks, self-hosted agent, four-eyes approval', async
   assert.equal((await a2.post(`/api/orgs/${u.org}/runs/${ap.body.run.id}/approve`)).status, 200);
   assert.equal((await u.c.get(`/api/orgs/${u.org}/audit?format=csv`)).status, 200);
 });
+
+test('environment variables: encrypted, write-only secrets, passed to runs and masked in logs', async () => {
+  const u = await signup('vars@example.com');
+  const pid = (await u.c.post(`/api/orgs/${u.org}/projects`, { name: 'vars', cloud: 'aws' })).body.project.id;
+  const base = `/api/orgs/${u.org}/projects/${pid}`;
+  const dev = (await u.c.get(base)).body.environments.find((e: any) => e.name === 'dev');
+  const vurl = `${base}/environments/${dev.id}/variables`;
+  let list = (await u.c.get(vurl)).body.variables;
+  assert.deepEqual(list.map((v: any) => [v.name, v.sensitive, v.value]), [['state_passphrase', true, null]]);   // seeded, never returned
+  assert.equal((await u.c.req('PUT', `${vurl}/api_key`, { value: 'super-secret-value-123', sensitive: true })).status, 200);
+  assert.equal((await u.c.req('PUT', `${vurl}/greeting`, { value: 'salaam', sensitive: false })).status, 200);
+  assert.equal((await u.c.req('PUT', `${vurl}/bad-name`, { value: 'x' })).status, 400);
+  list = (await u.c.get(vurl)).body.variables;
+  assert.equal(list.find((v: any) => v.name === 'greeting').value, 'salaam');
+  assert.equal(list.find((v: any) => v.name === 'api_key').value, null);
+  const raw = (await ownerPool.query('SELECT variables_sealed FROM environments WHERE id = $1', [dev.id])).rows[0].variables_sealed;
+  assert.ok(!raw.toString().includes('super-secret'));
+  const files = {
+    'main.tf': 'variable "greeting" {}\nvariable "api_key" { sensitive = true }\nvariable "size" {}\nvariable "state_passphrase" { sensitive = true }\n' +
+      'resource "terraform_data" "x" { input = "${var.greeting}-${var.size}" }\noutput "leak" { value = nonsensitive(var.api_key) }\n',
+    'envs/dev.tfvars': 'size = "small"\n',
+  };
+  await u.c.post(`${base}/versions`, { graph: { nodes: [{}] }, files, base_version: 0 });
+  const run = await u.c.post(`${base}/runs`, { environment: 'dev', kind: 'plan' });
+  await runOnce();
+  const r = await u.c.get(`/api/orgs/${u.org}/runs/${run.body.run.id}`);
+  const log = r.body.logs.map((l: any) => l.line).join('\n');
+  assert.equal(r.body.run.status, 'succeeded', log);
+  assert.match(log, /salaam-small/);
+  assert.ok(!log.includes('super-secret-value-123'), 'secret must be masked');
+});

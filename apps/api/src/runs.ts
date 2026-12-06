@@ -3,20 +3,22 @@ import { withOrg, type Tx } from './db.js';
 import { runIdentityToken, stateToken } from './keys.js';
 import type { Job, RunResult } from './runner/execute.js';
 import { audit } from './audit.js';
+import { readVars } from './routes/projects.js';
 
 const AUDIENCE: Record<string, string> = { aws: 'sts.amazonaws.com', azure: 'api://AzureADTokenExchange' };
 
 /** Build the job a runner needs for one claimed run (called inside the run's org). */
 export async function buildJob(tx: Tx, runId: string): Promise<Job> {
   const r = (await tx.query(`
-    SELECT r.id, r.kind, r.org_id, p.name AS project, p.cloud, e.name AS env, e.id AS env_id, e.cloud_auth, v.files, o.slug
+    SELECT r.id, r.kind, r.org_id, p.name AS project, p.cloud, e.name AS env, e.id AS env_id, e.cloud_auth, e.variables_sealed, v.files, o.slug
     FROM runs r JOIN projects p ON p.id = r.project_id JOIN environments e ON e.id = r.environment_id
     JOIN design_versions v ON v.id = r.version_id JOIN orgs o ON o.id = r.org_id WHERE r.id = $1`, [runId])).rows[0];
   const auth = r.cloud_auth ?? {};
   const audience = auth.gcp_workload_provider ? `//iam.googleapis.com/${auth.gcp_workload_provider}` : AUDIENCE[r.cloud] ?? 'bunyaad';
   const wantsOidc = Boolean(auth.aws_role_arn || auth.azure_client_id || auth.gcp_workload_provider);
   return {
-    run_id: r.id, kind: r.kind, cloud: r.cloud, files: r.files, cloud_auth: auth,
+    run_id: r.id, kind: r.kind, cloud: r.cloud, files: r.files, cloud_auth: auth, environment: r.env,
+    variables: Object.fromEntries(Object.entries(readVars(r.org_id, r.variables_sealed)).map(([k, x]) => [k, x])),
     backend: { address: `${config.publicUrl}/api/state/${r.env_id}`, password: await stateToken(r.org_id, r.env_id, r.id, config.runner.timeoutMin + 10) },
     oidc: wantsOidc ? { audience, token: await runIdentityToken({ orgSlug: r.slug, project: r.project, env: r.env, kind: r.kind, runId: r.id, audience }) } : undefined,
   };
