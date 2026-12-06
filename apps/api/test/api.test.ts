@@ -1,0 +1,343 @@
+// Integration tests against a real Postgres and real OpenTofu.
+// Needs: TEST_DATABASE_URL (owner) pointing at an empty database, and `tofu` on PATH for run tests.
+import { test, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { createHmac } from 'node:crypto';
+import { execSync } from 'node:child_process';
+
+const PORT = 18080;
+const DB = process.env.TEST_DATABASE_URL ?? 'postgres://postgres@localhost/bunyaad_test?host=/tmp/pg&port=5433';
+process.env.DATABASE_URL = DB;
+process.env.APP_DATABASE_URL = DB.replace('postgres@', 'bunyaad_app:bunyaad_app@');
+process.env.PUBLIC_URL = `http://127.0.0.1:${PORT}`;
+process.env.PADDLE_WEBHOOK_SECRET = 'whsec_test';
+process.env.PADDLE_PRICE_TEAM_MONTH = 'pri_team_m';
+process.env.PADDLE_PRICE_BUSINESS_MONTH = 'pri_biz_m';
+process.env.RUNNER_MODE = 'local';
+process.env.AUTH_RATE_LIMIT = '1000';
+process.env.RUNNER_WORKDIR = '/tmp/bunyaad-test-runs';
+
+const { build } = await import('../src/server.js');
+const { migrate } = await import('../src/migrate.js');
+const { closeDb, ownerPool, appPool } = await import('../src/db.js');
+const { outbox } = await import('../src/email.js');
+const { runOnce } = await import('../src/worker.js');
+const { setFetch } = await import('../src/git.js');
+
+let app: any;
+
+// ---- tiny client that keeps a cookie jar per user
+class Client {
+  cookie = '';
+  constructor(public bearer?: string) {}
+  async req(method: string, url: string, body?: any, headers: Record<string, string> = {}) {
+    const r = await app.inject({ method, url, payload: body, headers: {
+      ...(this.cookie ? { cookie: this.cookie } : {}), ...(this.bearer ? { authorization: `Bearer ${this.bearer}` } : {}),
+      ...(body !== undefined ? { 'content-type': 'application/json' } : {}), origin: process.env.PUBLIC_URL!, ...headers } });
+    const sc = r.headers['set-cookie'];
+    if (sc) { const v = (Array.isArray(sc) ? sc : [sc]).find((c: string) => c.startsWith('bny_session=')); if (v) this.cookie = v.split(';')[0]; }
+    let json: any; try { json = r.json(); } catch { json = r.body; }
+    return { status: r.statusCode, body: json, headers: r.headers };
+  }
+  get = (u: string) => this.req('GET', u);
+  post = (u: string, b: any = {}) => this.req('POST', u, b);
+  patch = (u: string, b: any) => this.req('PATCH', u, b);
+  del = (u: string) => this.req('DELETE', u);
+}
+
+async function signup(email: string) {
+  const c = new Client();
+  const r = await c.post('/api/auth/signup', { email, password: 'correct horse battery', name: email.split('@')[0] });
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  return { c, org: r.body.orgs[0].id as string, user: r.body.user.id as string };
+}
+
+function paddleEvent(orgId: string, status: string, price: string, id = 'evt_' + Math.random().toString(36).slice(2)) {
+  const body = JSON.stringify({ event_id: id, event_type: 'subscription.updated', data: { id: 'sub_1', customer_id: 'ctm_1', status,
+    custom_data: { org_id: orgId }, items: [{ price: { id: price }, quantity: 3 }] } });
+  const ts = Math.floor(Date.now() / 1000);
+  const h1 = createHmac('sha256', 'whsec_test').update(`${ts}:${body}`).digest('hex');
+  return app.inject({ method: 'POST', url: '/api/webhooks/paddle', payload: body, headers: { 'content-type': 'application/json', 'paddle-signature': `ts=${ts};h1=${h1}` } });
+}
+
+const FILES = {
+  'main.tf': 'resource "terraform_data" "web" {\n  input = "hello"\n}\noutput "web" { value = terraform_data.web.output }\n',
+  'providers.tf': 'terraform {\n  backend "s3" {}\n}\n',   // must be overridden by Bunyaad's state backend
+};
+
+before(async () => {
+  const admin = DB.replace('/bunyaad_test', '/postgres');
+  execSync(`psql "${admin}" -qc "DROP DATABASE IF EXISTS bunyaad_test" -c "CREATE DATABASE bunyaad_test"`);
+  await migrate(() => {});
+  app = await build({ logger: false });
+  await app.listen({ port: PORT, host: '127.0.0.1' });
+});
+after(async () => { await app.close(); await closeDb(); });
+
+test('sign up creates a workspace; login and logout work', async () => {
+  const { c } = await signup('ali@example.com');
+  const me = await c.get('/api/me');
+  assert.equal(me.body.user.email, 'ali@example.com');
+  assert.equal(me.body.orgs.length, 1);
+  assert.equal(me.body.orgs[0].role, 'owner');
+  assert.equal((await new Client().post('/api/auth/login', { email: 'ali@example.com', password: 'wrong password!' })).status, 401);
+  const c2 = new Client();
+  assert.equal((await c2.post('/api/auth/login', { email: 'ALI@example.com', password: 'correct horse battery' })).status, 200);
+  await c2.post('/api/auth/logout');
+  assert.equal((await c2.get('/api/me')).status, 401);
+  assert.equal((await new Client().post('/api/auth/signup', { email: 'ali@example.com', password: 'another long pw' })).status, 409);
+  assert.equal((await new Client().post('/api/auth/signup', { email: 'x@example.com', password: 'short' })).status, 400);
+});
+
+test('magic link signs in once', async () => {
+  const c = new Client();
+  await c.post('/api/auth/magic', { email: 'sara@example.com' });
+  const link = outbox.at(-1)!.text.match(/token=([\w-]+)/)![1];
+  const r = await c.get(`/api/auth/magic/verify?token=${link}`);
+  assert.equal(r.status, 302);
+  assert.equal((await c.get('/api/me')).body.user.email, 'sara@example.com');
+  const again = await new Client().get(`/api/auth/magic/verify?token=${link}`);
+  assert.match(String(again.headers.location), /expired/);
+});
+
+test('tenants cannot see each other, at the API and in the database', async () => {
+  const a = await signup('a@acme.com'), b = await signup('b@globex.com');
+  const p = await a.c.post(`/api/orgs/${a.org}/projects`, { name: 'shop', cloud: 'aws' });
+  assert.equal(p.status, 200, JSON.stringify(p.body));
+  const pid = p.body.project.id;
+  assert.equal((await b.c.get(`/api/orgs/${a.org}/projects/${pid}`)).status, 404);
+  assert.equal((await b.c.get(`/api/orgs/${a.org}/projects`)).status, 404);
+  assert.equal((await b.c.get(`/api/orgs/${b.org}/projects/${pid}`)).status, 404);
+  // database level: the app role sees nothing without a tenant, and only its tenant with one
+  const c = await appPool.connect();
+  try {
+    assert.equal((await c.query('SELECT count(*) FROM projects')).rows[0].count, '0');
+    await c.query('BEGIN'); await c.query(`SELECT set_config('app.org_id', $1, true)`, [b.org]);
+    assert.equal((await c.query('SELECT count(*) FROM projects')).rows[0].count, '0');
+    await assert.rejects(c.query(`INSERT INTO projects (org_id, name, cloud, region) VALUES ($1, 'evil', 'aws', 'x')`, [a.org]), /row-level security/);
+    await c.query('ROLLBACK');
+  } finally { c.release(); }
+});
+
+test('roles, invites, seat limits and API tokens', async () => {
+  const o = await signup('owner@team.com');
+  await o.c.post(`/api/orgs/${o.org}/invites`, { email: 'viewer@team.com', role: 'viewer' });
+  const token = outbox.at(-1)!.text.match(/invite=([\w-]+)/)![1];
+  const v = new Client();
+  await v.post('/api/auth/signup', { email: 'viewer@team.com', password: 'viewer password 1' });
+  const acc = await v.post('/api/invites/accept', { token });
+  assert.equal(acc.status, 200, JSON.stringify(acc.body));
+  assert.equal((await v.post(`/api/orgs/${o.org}/projects`, { name: 'x', cloud: 'gcp' })).status, 403);
+  assert.equal((await v.get(`/api/orgs/${o.org}/projects`)).status, 200);
+  // free plan: 2 users max
+  const third = await o.c.post(`/api/orgs/${o.org}/invites`, { email: 'third@team.com' });
+  assert.equal(third.status, 402);
+  // last owner cannot leave
+  assert.equal((await o.c.del(`/api/orgs/${o.org}/members/${o.user}`)).status, 400);
+  // API token cannot exceed its creator's rights and is bound to the org
+  const t = await o.c.post(`/api/orgs/${o.org}/tokens`, { name: 'ci', role: 'developer' });
+  assert.match(t.body.token, /^bny_/);
+  const api = new Client(t.body.token);
+  assert.equal((await api.get(`/api/orgs/${o.org}/projects`)).status, 200);
+  assert.equal((await api.post(`/api/orgs/${o.org}/invites`, { email: 'z@z.com' })).status, 403);
+  const other = await signup('other@else.com');
+  assert.equal((await api.get(`/api/orgs/${other.org}/projects`)).status, 404);
+  // cookie writes from a foreign site are refused
+  assert.equal((await o.c.req('POST', `/api/orgs/${o.org}/projects`, { name: 'csrf', cloud: 'aws' }, { origin: 'https://evil.example' })).status, 403);
+});
+
+test('design versions are append-only and conflicts are caught', async () => {
+  const u = await signup('ver@example.com');
+  const pid = (await u.c.post(`/api/orgs/${u.org}/projects`, { name: 'p1', cloud: 'azure' })).body.project.id;
+  const base = `/api/orgs/${u.org}/projects/${pid}`;
+  const s1 = await u.c.post(`${base}/versions`, { graph: { nodes: [{ id: 1 }] }, files: FILES, base_version: 0, cost_month: 10 });
+  assert.equal(s1.body.version.version, 1);
+  const s2 = await u.c.post(`${base}/versions`, { graph: { nodes: [] }, base_version: 0 });
+  assert.equal(s2.status, 409);
+  assert.equal((await u.c.post(`${base}/versions`, { graph: { nodes: [] }, files: { '../etc/passwd.tf': 'x' }, base_version: 1 })).status, 400);
+  const list = await u.c.get(`${base}/versions`);
+  assert.equal(list.body.versions.length, 1);
+  const proj = await u.c.get(base);
+  assert.equal(proj.body.environments.map((e: any) => e.name).join(','), 'dev,staging,prod');
+  // free plan: 3 projects
+  await u.c.post(`/api/orgs/${u.org}/projects`, { name: 'p2', cloud: 'aws' });
+  await u.c.post(`/api/orgs/${u.org}/projects`, { name: 'p3', cloud: 'aws' });
+  assert.equal((await u.c.post(`/api/orgs/${u.org}/projects`, { name: 'p4', cloud: 'aws' })).status, 402);
+});
+
+test('audit log records actions and cannot be changed', async () => {
+  const u = await signup('audit@example.com');
+  await u.c.post(`/api/orgs/${u.org}/projects`, { name: 'aud', cloud: 'do' });
+  const log = await u.c.get(`/api/orgs/${u.org}/audit`);
+  assert.ok(log.body.events.some((e: any) => e.action === 'project.create'));
+  assert.equal((await u.c.get(`/api/orgs/${u.org}/audit?format=csv`)).status, 402); // Business feature
+  await assert.rejects(ownerPool.query('UPDATE audit_log SET action = $1', ['x']), /append-only/);
+});
+
+test('Paddle webhook: signed events change the plan, bad signatures and replays do nothing', async () => {
+  const u = await signup('pay@example.com');
+  const bad = await app.inject({ method: 'POST', url: '/api/webhooks/paddle', payload: '{"event_id":"x"}', headers: { 'content-type': 'application/json', 'paddle-signature': 'ts=1;h1=00' } });
+  assert.equal(bad.statusCode, 401);
+  assert.equal((await paddleEvent(u.org, 'active', 'pri_team_m', 'evt_same')).statusCode, 200);
+  let org = await u.c.get(`/api/orgs/${u.org}`);
+  assert.equal(org.body.org.plan, 'team');
+  assert.equal(org.body.org.seats, 3);
+  await paddleEvent(u.org, 'canceled', 'pri_team_m');
+  assert.equal((await u.c.get(`/api/orgs/${u.org}`)).body.org.plan, 'free');
+  await paddleEvent(u.org, 'active', 'pri_team_m', 'evt_same');            // replay: ignored
+  assert.equal((await u.c.get(`/api/orgs/${u.org}`)).body.org.plan, 'free');
+});
+
+test('runs: plan limits, approvals, real OpenTofu apply with encrypted state', async () => {
+  const u = await signup('run@example.com');
+  const pid = (await u.c.post(`/api/orgs/${u.org}/projects`, { name: 'infra', cloud: 'aws' })).body.project.id;
+  const base = `/api/orgs/${u.org}/projects/${pid}`;
+  await u.c.post(`${base}/versions`, { graph: { nodes: [{}] }, files: FILES, base_version: 0 });
+  assert.equal((await u.c.post(`${base}/runs`, { environment: 'dev', kind: 'apply' })).status, 402);   // free: plan only
+
+  // plan on free works, with real tofu
+  const plan = await u.c.post(`${base}/runs`, { environment: 'dev', kind: 'plan' });
+  assert.equal(plan.body.run.status, 'queued');
+  assert.equal(await runOnce(), true);
+  let r = await u.c.get(`/api/orgs/${u.org}/runs/${plan.body.run.id}`);
+  assert.equal(r.body.run.status, 'succeeded', r.body.logs.map((l: any) => l.line).join('\n'));
+  assert.deepEqual(r.body.run.summary, { add: 1, change: 0, destroy: 0 });
+
+  await paddleEvent(u.org, 'active', 'pri_team_m');
+  // dev apply runs straight away
+  const ap = await u.c.post(`${base}/runs`, { environment: 'dev', kind: 'apply' });
+  assert.equal(ap.status, 200, JSON.stringify(ap.body));
+  await runOnce();
+  r = await u.c.get(`/api/orgs/${u.org}/runs/${ap.body.run.id}`);
+  assert.equal(r.body.run.status, 'succeeded', r.body.logs.map((l: any) => l.line).join('\n'));
+  assert.ok(r.body.logs.some((l: any) => /Apply complete/.test(l.line)));
+  // state is stored encrypted: no plaintext resource names in the database
+  const st = (await ownerPool.query(`SELECT sealed FROM state_versions sv JOIN environments e ON e.id = sv.environment_id WHERE e.project_id = $1`, [pid])).rows;
+  assert.ok(st.length >= 1);
+  assert.ok(!st[0].sealed.toString().includes('terraform_data'));
+  // second plan sees no changes (state round-trip works)
+  const p2 = await u.c.post(`${base}/runs`, { environment: 'dev', kind: 'plan' });
+  await runOnce();
+  r = await u.c.get(`/api/orgs/${u.org}/runs/${p2.body.run.id}`);
+  assert.deepEqual(r.body.run.summary, { add: 0, change: 0, destroy: 0 });
+
+  // prod apply waits for approval; sole admin may approve
+  const prod = await u.c.post(`${base}/runs`, { environment: 'prod', kind: 'apply' });
+  assert.equal(prod.body.run.status, 'needs_approval');
+  assert.equal(await runOnce(), false);
+  assert.equal((await u.c.post(`/api/orgs/${u.org}/runs/${prod.body.run.id}/approve`)).status, 200);
+  await runOnce();
+  r = await u.c.get(`/api/orgs/${u.org}/runs/${prod.body.run.id}`);
+  assert.equal(r.body.run.status, 'succeeded');
+  assert.equal((await u.c.get(`${base}/runs`)).body.runs.length, 4);
+});
+
+test('state backend: tokens are scoped and locks are enforced', async () => {
+  const u = await signup('state@example.com');
+  const pid = (await u.c.post(`/api/orgs/${u.org}/projects`, { name: 's', cloud: 'gcp' })).body.project.id;
+  const env = (await u.c.get(`/api/orgs/${u.org}/projects/${pid}`)).body.environments[0].id;
+  const t = (await u.c.post(`/api/orgs/${u.org}/tokens`, { name: 'tf', role: 'developer' })).body.token;
+  const basic = (p: string) => ({ authorization: 'Basic ' + Buffer.from('x:' + p).toString('base64') });
+  const inj = (method: string, url: string, p: string, payload?: any) => app.inject({ method, url, payload: payload === undefined ? undefined : JSON.stringify(payload), headers: { ...basic(p), 'content-type': 'application/json' } });
+  assert.equal((await inj('GET', `/api/state/${env}`, t)).statusCode, 404);
+  assert.equal((await inj('POST', `/api/state/${env}/lock`, t, { ID: 'L1', Who: 'me' })).statusCode, 200);
+  assert.equal((await inj('POST', `/api/state/${env}/lock`, t, { ID: 'L2' })).statusCode, 423);
+  assert.equal((await inj('POST', `/api/state/${env}?ID=L2`, t, { serial: 1 })).statusCode, 409);
+  assert.equal((await inj('POST', `/api/state/${env}?ID=L1`, t, { version: 4, serial: 1, resources: [] })).statusCode, 200);
+  assert.equal((await inj('DELETE', `/api/state/${env}/lock`, t, { ID: 'L1' })).statusCode, 200);
+  assert.equal(JSON.parse((await inj('GET', `/api/state/${env}`, t)).body).serial, 1);
+  assert.equal((await inj('GET', `/api/state/${env}`, 'not-a-token')).statusCode, 403);
+  const other = await signup('state2@example.com');
+  const t2 = (await other.c.post(`/api/orgs/${other.org}/tokens`, { name: 'tf', role: 'developer' })).body.token;
+  assert.equal((await inj('GET', `/api/state/${env}`, t2)).statusCode, 404);
+});
+
+test('OIDC discovery publishes the signing key', async () => {
+  const d = await new Client().get('/.well-known/openid-configuration');
+  assert.equal(d.body.issuer, process.env.PUBLIC_URL);
+  const j = await new Client().get('/.well-known/jwks.json');
+  assert.equal(j.body.keys[0].kty, 'RSA');
+});
+
+test('pull request: commits generated files to a branch and opens a PR', async () => {
+  const u = await signup('git@example.com');
+  const calls: { url: string; body: any }[] = [];
+  setFetch((async (url: any, init: any = {}) => {
+    const body = init.body ? JSON.parse(init.body) : undefined;
+    calls.push({ url: String(url), body });
+    const ok = (j: any, s = 200) => new Response(JSON.stringify(j), { status: s });
+    const u2 = String(url);
+    if (u2.endsWith('/user')) return ok({ login: 'acme-bot' });
+    if (u2.includes('/git/ref/heads/main')) return ok({ object: { sha: 'base123' } });
+    if (u2.includes('/git/commits/base123')) return ok({ tree: { sha: 'tree0' } });
+    if (u2.endsWith('/git/trees')) return ok({ sha: 'tree1' });
+    if (u2.endsWith('/git/commits')) return ok({ sha: 'c1' });
+    if (u2.endsWith('/git/refs')) return calls.filter(c => c.url.endsWith('/git/refs')).length === 1 ? ok({ message: 'Reference already exists' }, 422) : ok({});
+    if (u2.endsWith('/pulls')) return ok({ html_url: 'https://github.com/acme/infra/pull/7', number: 7 });
+    return ok({ message: 'unexpected ' + u2 }, 500);
+  }) as any);
+  assert.equal((await u.c.post(`/api/orgs/${u.org}/git/token`, { provider: 'github', token: 'ghp_1234567890abcdef' })).body.account, 'acme-bot');
+  const pid = (await u.c.post(`/api/orgs/${u.org}/projects`, { name: 'Web Shop', cloud: 'aws' })).body.project.id;
+  const base = `/api/orgs/${u.org}/projects/${pid}`;
+  assert.equal((await u.c.post(`${base}/pull-requests`, {})).status, 400);  // no repo yet
+  await u.c.patch(base, { git_repo: 'acme/infra' });
+  await u.c.post(`${base}/versions`, { graph: { nodes: [{}, {}] }, files: FILES, base_version: 0, cost_month: 120 });
+  const pr = await u.c.post(`${base}/pull-requests`, { checks: { high: 1, medium: 0, low: 2 } });
+  assert.equal(pr.status, 200, JSON.stringify(pr.body));
+  assert.equal(pr.body.url, 'https://github.com/acme/infra/pull/7');
+  assert.equal(pr.body.branch, 'bunyaad/web-shop-v1-2');
+  const tree = calls.find(c => c.url.endsWith('/git/trees'))!.body;
+  assert.deepEqual(tree.tree.map((t: any) => t.path).sort(), ['infra/main.tf', 'infra/providers.tf']);
+  const prCall = calls.find(c => c.url.endsWith('/pulls'))!.body;
+  assert.match(prCall.body, /\$120\.00 \/ month/);
+  assert.match(prCall.body, /1 high/);
+  // the stored token is encrypted
+  const row = (await ownerPool.query(`SELECT token_sealed FROM git_connections`)).rows[0];
+  assert.ok(!row.token_sealed.toString().includes('ghp_'));
+});
+
+test('business plan: drift checks, self-hosted agent, four-eyes approval', async () => {
+  const { scheduleDrift } = await import('../src/worker.js');
+  const { execute } = await import('../src/runner/execute.js');
+  const u = await signup('biz@example.com');
+  const pid = (await u.c.post(`/api/orgs/${u.org}/projects`, { name: 'core', cloud: 'aws' })).body.project.id;
+  const base = `/api/orgs/${u.org}/projects/${pid}`;
+  await u.c.post(`${base}/versions`, { graph: { nodes: [{}] }, files: FILES, base_version: 0 });
+  const envs = (await u.c.get(base)).body.environments;
+  const prod = envs.find((e: any) => e.name === 'prod');
+  assert.equal((await u.c.patch(`${base}/environments/${prod.id}`, { drift_hours: 6 })).status, 402);
+  await paddleEvent(u.org, 'active', 'pri_biz_m');
+
+  // a pool + agent: runs for that environment go only to the agent
+  const pool = await u.c.post(`/api/orgs/${u.org}/agent-pools`, { name: 'on-prem' });
+  assert.match(pool.body.token, /^bny_agent_/);
+  await u.c.patch(`${base}/environments/${prod.id}`, { agent_pool_id: pool.body.id, drift_hours: 6 });
+  await scheduleDrift();
+  assert.equal(await runOnce(), false);                       // managed workers must not take it
+  const agent = (path: string, body: any) => app.inject({ method: 'POST', url: path, payload: body, headers: { authorization: `Bearer ${pool.body.token}` } });
+  const next = await agent('/api/agent/jobs/next', { name: 'box1' });
+  assert.equal(next.statusCode, 200);
+  const job = next.json().job;
+  assert.equal(job.kind, 'drift');
+  const lines: string[] = [];
+  const res = await execute(job, { mode: 'local', image: '', tofuBin: 'tofu', workRoot: '/tmp/bunyaad-agent-test', timeoutMin: 5 }, l => lines.push(l));
+  assert.equal((await agent(`/api/agent/runs/${job.run_id}/logs`, { name: 'box1', lines })).statusCode, 200);
+  assert.equal((await agent(`/api/agent/runs/${job.run_id}/finish`, { name: 'other', ...res })).statusCode, 404);  // not its run
+  assert.equal((await agent(`/api/agent/runs/${job.run_id}/finish`, { name: 'box1', ...res })).statusCode, 200);
+  const r = await u.c.get(`/api/orgs/${u.org}/runs/${job.run_id}`);
+  assert.equal(r.body.run.status, 'succeeded', lines.join('\n'));
+  assert.equal((await agent('/api/agent/jobs/next', { name: 'box1' })).statusCode, 204);
+  assert.equal((await app.inject({ method: 'POST', url: '/api/agent/jobs/next', payload: { name: 'x' }, headers: { authorization: 'Bearer bny_agent_fake' } })).statusCode, 401);
+
+  // with two admins, nobody approves their own prod apply
+  await u.c.post(`/api/orgs/${u.org}/invites`, { email: 'admin2@example.com', role: 'admin' });
+  const tok = outbox.at(-1)!.text.match(/invite=([\w-]+)/)![1];
+  const a2 = new Client();
+  await a2.post('/api/auth/signup', { email: 'admin2@example.com', password: 'second admin pw' });
+  await a2.post('/api/invites/accept', { token: tok });
+  const ap = await u.c.post(`${base}/runs`, { environment: 'prod', kind: 'apply' });
+  assert.equal(ap.body.run.status, 'needs_approval');
+  assert.equal((await u.c.post(`/api/orgs/${u.org}/runs/${ap.body.run.id}/approve`)).status, 403);
+  assert.equal((await a2.post(`/api/orgs/${u.org}/runs/${ap.body.run.id}/approve`)).status, 200);
+  assert.equal((await u.c.get(`/api/orgs/${u.org}/audit?format=csv`)).status, 200);
+});
