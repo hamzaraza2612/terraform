@@ -28,6 +28,39 @@ No install needed. It is a single HTML file.
   Stop with `docker compose down` (or `docker rm -f bunyaad-studio`). The image builds `index.html` from `src/`, serves it with nginx as a non-root user on port 8080, and exposes a health check at `/healthz`.
 - **GitHub Pages:** Settings → Pages → Deploy from branch → select the branch and `/ (root)`. The app is then live at `https://<user>.github.io/terraform/`.
 
+
+## Live cloud prices
+
+Cost estimates use **real list prices from each cloud's official price source**, refreshed every 24 hours.
+
+| Cloud | Source | Key needed |
+|---|---|---|
+| AWS | AWS Price List Query API (`GetProducts`) | IAM user with only `pricing:GetProducts` |
+| Azure | Azure Retail Prices API | none |
+| Google Cloud | Cloud Billing Catalog API | API key with Cloud Billing API enabled |
+| Oracle | OCI public price list API | none |
+| DigitalOcean | DigitalOcean API `/v2/sizes` (Droplets, Kubernetes nodes) | read-only API token |
+
+**With Docker** (a `pricing` container runs next to the app):
+```bash
+cp .env.example .env      # add the keys you have; Azure and Oracle work without any
+docker compose up -d --build
+docker compose logs pricing   # shows how many prices were fetched per cloud
+```
+
+**Without Docker:**
+```bash
+python3 pricing/sync.py --out data/prices.json   # reads keys from environment variables
+python3 -m http.server 8000                      # open http://localhost:8000
+```
+
+How it shows in the app (Cost page):
+- **live**: the price came from the cloud's price list, with source, region and how old it is.
+- **list**: no live price for that item (no key, SKU not matched, or region not synced). The bundled list price is used and the page says why.
+- Prices are on-demand / pay-as-you-go in USD. Discounts, savings plans, reserved pricing, taxes and free tiers are not included.
+
+To price more resources or regions, edit `pricing/catalog.json` (maps each Terraform resource and size to a price-list SKU) or set `PRICING_REGIONS=aws=us-east-1,eu-west-1;azure=eastus,westeurope`.
+
 ## What it does
 
 | Page | Purpose |
@@ -54,7 +87,8 @@ tools/build.py      combines src/ into index.html
 tests/              browser tests (Playwright)
 Dockerfile          two-stage image: build with Python, serve with nginx
 docker/nginx.conf   nginx site config (gzip, security headers, /healthz)
-docker-compose.yml  one-command local run
+docker-compose.yml  one-command local run (app + price sync)
+pricing/            live price sync: sync.py, catalog.json (resource -> SKU map), Dockerfile
 ```
 
 After editing anything in `src/`, rebuild:
