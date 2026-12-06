@@ -8,7 +8,7 @@ import { execSync } from 'node:child_process';
 const PORT = 18080;
 const DB = process.env.TEST_DATABASE_URL ?? 'postgres://postgres@localhost/bunyaad_test?host=/tmp/pg&port=5433';
 process.env.DATABASE_URL = DB;
-process.env.APP_DATABASE_URL = DB.replace('postgres@', 'bunyaad_app:bunyaad_app@');
+{ const u = new URL(DB); u.username = 'bunyaad_app'; u.password = 'bunyaad_app'; process.env.APP_DATABASE_URL = u.toString(); }
 process.env.PUBLIC_URL = `http://127.0.0.1:${PORT}`;
 process.env.PADDLE_WEBHOOK_SECRET = 'whsec_test';
 process.env.PADDLE_PRICE_TEAM_MONTH = 'pri_team_m';
@@ -371,4 +371,42 @@ test('environment variables: encrypted, write-only secrets, passed to runs and m
   assert.equal(r.body.run.status, 'succeeded', log);
   assert.match(log, /salaam-small/);
   assert.ok(!log.includes('super-secret-value-123'), 'secret must be masked');
+});
+
+test('managed runner task: one-run token, stuck-run reaper, price snapshots', async () => {
+  const { runnerToken } = await import('../src/keys.js');
+  const { syncPrices } = await import('../src/worker.js');
+  const { execute } = await import('../src/runner/execute.js');
+  const u = await signup('ecs@example.com');
+  const pid = (await u.c.post(`/api/orgs/${u.org}/projects`, { name: 'ecs', cloud: 'aws' })).body.project.id;
+  const base = `/api/orgs/${u.org}/projects/${pid}`;
+  await u.c.post(`${base}/versions`, { graph: { nodes: [{}] }, files: FILES, base_version: 0 });
+  const run = (await u.c.post(`${base}/runs`, { environment: 'dev', kind: 'plan' })).body.run;
+  const claimed = (await ownerPool.query(`SELECT * FROM claim_run('test-ecs', NULL)`)).rows[0];
+  assert.equal(claimed.run_id, run.id);
+  const tok = await runnerToken(run.id, 5);
+  const call = (m: string, url: string, body?: any, t = tok) => app.inject({ method: m, url, payload: body, headers: { authorization: `Bearer ${t}` } });
+  const job = (await call('GET', '/api/runner/job')).json().job;
+  assert.equal(job.run_id, run.id);
+  assert.equal((await call('GET', '/api/runner/job', undefined, 'garbage')).statusCode, 401);
+  const lines: string[] = [];
+  const res = await execute(job, { mode: 'local', image: '', tofuBin: 'tofu', workRoot: '/tmp/bunyaad-ecs-test', timeoutMin: 5 }, l => lines.push(l));
+  assert.equal((await call('POST', '/api/runner/logs', { lines })).statusCode, 200);
+  assert.equal((await call('POST', '/api/runner/finish', res)).statusCode, 200);
+  assert.equal((await call('GET', '/api/runner/job')).statusCode, 409);   // token is useless once the run ends
+  assert.equal((await u.c.get(`/api/orgs/${u.org}/runs/${run.id}`)).body.run.status, 'succeeded');
+
+  // reaper: a run whose runner vanished is failed after the timeout
+  const r2 = (await u.c.post(`${base}/runs`, { environment: 'dev', kind: 'plan' })).body.run;
+  await ownerPool.query(`SELECT * FROM claim_run('dead-runner', NULL)`);
+  await ownerPool.query(`UPDATE runs SET started_at = now() - interval '3 hours' WHERE id = $1`, [r2.id]);
+  assert.equal((await ownerPool.query('SELECT reap_runs(75) AS n')).rows[0].n, 1);
+  assert.equal((await u.c.get(`/api/orgs/${u.org}/runs/${r2.id}`)).body.run.status, 'failed');
+
+  // price sync stores a snapshot the API serves
+  const { writeFileSync } = await import('node:fs');
+  writeFileSync('/tmp/fake-sync.py', 'import sys,json\nout=sys.argv[sys.argv.index("--out")+1]\njson.dump({"generated_at":"2026-12-07T00:00:00+00:00","prices":{"aws":{}},"clouds":{}},open(out,"w"))\n');
+  await syncPrices('/tmp/fake-sync.py');
+  const p = await new Client().get('/api/prices');
+  assert.equal(p.body.generated_at, '2026-12-07T00:00:00+00:00');
 });

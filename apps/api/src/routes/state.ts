@@ -66,7 +66,7 @@ export default async function routes(app: FastifyInstance) {
       const env = (await tx.query('SELECT state_lock FROM environments WHERE id = $1 FOR UPDATE', [envId])).rows[0];
       if (!env) throw new HttpError(404, 'not_found', 'State not found');
       if (env.state_lock && env.state_lock.ID !== info.ID) return { locked: env.state_lock };
-      await tx.query('UPDATE environments SET state_lock = $2 WHERE id = $1', [envId, { ...info, Who: info.Who ?? a.who }]);
+      await tx.query('UPDATE environments SET state_lock = $2 WHERE id = $1', [envId, { ...info, Who: info.Who ?? a.who, By: a.who }]);
       return { ok: true };
     });
     if ('locked' in res) return reply.status(423).send(res.locked);

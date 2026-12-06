@@ -103,7 +103,7 @@ export default async function routes(app: FastifyInstance) {
   app.get('/api/auth/github', async (req, reply) => {
     if (!config.github.clientId) throw new HttpError(404, 'disabled', 'GitHub sign-in is not configured');
     const state = newToken();
-    reply.setCookie('bny_oauth', state, { path: '/api/auth/github', httpOnly: true, sameSite: 'lax', secure: config.isProd, maxAge: 600 });
+    reply.setCookie('bny_oauth', state, { path: '/api/auth/github', httpOnly: true, sameSite: 'lax', secure: config.publicUrl.startsWith('https://'), maxAge: 600 });
     const u = new URL('https://github.com/login/oauth/authorize');
     u.searchParams.set('client_id', config.github.clientId);
     u.searchParams.set('redirect_uri', `${config.publicUrl}/api/auth/github/callback`);

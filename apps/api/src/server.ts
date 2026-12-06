@@ -21,6 +21,7 @@ import runRoutes from './routes/runs.js';
 import stateRoutes from './routes/state.js';
 import oidcRoutes from './routes/oidc.js';
 import agentRoutes from './routes/agent.js';
+import runnerRoutes from './routes/runner.js';
 
 export async function build(opts: { logger?: boolean } = {}): Promise<FastifyInstance> {
   const app = Fastify({ logger: opts.logger ?? true, trustProxy: true, bodyLimit: 2 * 1024 * 1024 });
@@ -81,6 +82,7 @@ export async function build(opts: { logger?: boolean } = {}): Promise<FastifyIns
   await app.register(stateRoutes);
   await app.register(oidcRoutes);
   await app.register(agentRoutes);
+  await app.register(runnerRoutes);
 
   // The web app (single page). API routes above take priority.
   if (existsSync(config.webDir + 'index.html')) {

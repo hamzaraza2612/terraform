@@ -31,7 +31,7 @@ export async function createSession(userId: string, req: FastifyRequest, reply: 
   await q('INSERT INTO sessions (user_id, token_hash, expires_at, ip, user_agent) VALUES ($1,$2,$3,$4,$5)',
     [userId, hashToken(token), expires, req.ip, String(req.headers['user-agent'] ?? '').slice(0, 300)]);
   reply.setCookie(SESSION_COOKIE, token, {
-    path: '/', httpOnly: true, sameSite: 'lax', secure: config.isProd, expires,
+    path: '/', httpOnly: true, sameSite: 'lax', secure: config.publicUrl.startsWith('https://'), expires,
   });
 }
 

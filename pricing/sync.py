@@ -49,6 +49,10 @@ class AWS:
         self.key = os.environ.get("AWS_ACCESS_KEY_ID")
         self.secret = os.environ.get("AWS_SECRET_ACCESS_KEY")
         self.token = os.environ.get("AWS_SESSION_TOKEN")
+        rel = os.environ.get("AWS_CONTAINER_CREDENTIALS_RELATIVE_URI")
+        if fetch is None and not self.key and rel:  # running on ECS: use the task role
+            c = http_json("http://169.254.170.2" + rel, timeout=5)
+            self.key, self.secret, self.token = c["AccessKeyId"], c["SecretAccessKey"], c.get("Token")
         self.region = region
         self.fetch = fetch or self._call
         if fetch is None and not (self.key and self.secret):

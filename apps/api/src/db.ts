@@ -1,10 +1,12 @@
 import pg from 'pg';
+import { readFileSync } from 'node:fs';
 import { config } from './config.js';
 
+const ssl = config.dbSslCa ? { ca: readFileSync(config.dbSslCa, 'utf8'), rejectUnauthorized: true } : undefined;
 // Owner pool: only for migrations and the SECURITY DEFINER lookups (they enforce their own rules).
-export const ownerPool = new pg.Pool({ connectionString: config.databaseUrl, max: 4 });
+export const ownerPool = new pg.Pool({ connectionString: config.databaseUrl, max: 4, ssl });
 // App pool: every tenant query. Row-level security applies to this role.
-export const appPool = new pg.Pool({ connectionString: config.appDatabaseUrl, max: 20 });
+export const appPool = new pg.Pool({ connectionString: config.appDatabaseUrl, max: 20, ssl });
 
 export type Tx = pg.PoolClient;
 

@@ -1,33 +1,72 @@
-# Bunyaad Cloud Studio (demo)
+# Bunyaad
 
-A visual designer for cloud infrastructure that writes Terraform / OpenTofu for you.
-Pick a cloud, place services on a board, connect them, and get reviewed, policy-checked code.
+Draw cloud infrastructure on any of 5 clouds (AWS, Azure, Google Cloud, Oracle, DigitalOcean), get reviewed
+Terraform / OpenTofu, see the real monthly price, open a pull request, and deploy with approvals.
 
-> This is a working **front-end demo**. Billing, account scans, approvals and integrations use sample data, and the AI box matches keywords to blueprints.
+Bunyaad is a multi-tenant SaaS:
 
-## Run it
+- **Accounts:** sign-in with password, email link or GitHub; organizations, roles (owner, admin, developer, viewer, billing), invites, API tokens.
+- **Tenant isolation:** every customer row is protected by Postgres row-level security; secrets, state and variables are encrypted with a per-organization key.
+- **Projects:** designs saved as append-only versions, with conflict detection when two people edit.
+- **Git:** pull requests (GitHub App or token, GitLab) with the generated code, cost change and check results.
+- **Runs:** OpenTofu plan / apply / destroy, approvals for production (a second admin must approve), live logs, drift checks, encrypted HTTP state backend, OIDC tokens for AWS / Azure / GCP (no stored cloud keys), self-hosted runner agent.
+- **Billing:** Paddle (merchant of record) checkout, webhooks and plan limits. Prices are half or less of the cheapest comparable product (see `apps/api/src/plans.ts`).
+- **Live prices:** daily sync from each cloud's official price list.
+- **Audit log:** every change, append-only, CSV export.
 
-No install needed. It is a single HTML file.
+## Run it on your computer (full SaaS)
 
-- **Easiest:** download the repo and double-click `index.html`, or
-- **Local server:**
-  ```bash
-  python3 -m http.server 8000
-  # open http://localhost:8000
-  ```
-- **Docker:**
-  ```bash
-  docker compose up -d --build
-  # open http://localhost:8080
-  ```
-  or without Compose:
-  ```bash
-  docker build -t bunyaad-studio .
-  docker run -d -p 8080:8080 --name bunyaad-studio bunyaad-studio
-  ```
-  Stop with `docker compose down` (or `docker rm -f bunyaad-studio`). The image builds `index.html` from `src/`, serves it with nginx as a non-root user on port 8080, and exposes a health check at `/healthz`.
-- **GitHub Pages:** Settings → Pages → Deploy from branch → select the branch and `/ (root)`. The app is then live at `https://<user>.github.io/terraform/`.
+Needs Docker.
 
+```bash
+git clone -b saas https://github.com/hamzaraza2612/terraform.git
+cd terraform
+./scripts/setup-env.sh          # once: writes .env with fresh secrets
+docker compose up -d --build
+# open http://localhost:8080 and create an account
+```
+
+- Sign-in links and invites are printed in the logs until you add an email provider: `docker compose logs -f api`.
+- Optional keys (GitHub, Paddle, email, price APIs) go in `.env`; restart with `docker compose up -d`.
+- Stop: `docker compose down`. Data stays in the `pgdata` volume. Back up `.env`: without `MASTER_KEY` stored secrets cannot be read.
+
+Without Docker (development): start Postgres, then in `apps/api`: `npm install`, `npm run dev` (API + web on :8080) and `npx tsx src/worker.ts` (runs). Needs `tofu` on PATH.
+
+The old static demo (no accounts, sample data) still works: open `index.html`, or `docker compose -f docker-compose.static.yml up -d --build`.
+
+## Go live on AWS
+
+Infrastructure code is in `infra/aws` (OpenTofu): VPC, Postgres (RDS, encrypted, TLS enforced), ECS Fargate for API and worker,
+one isolated Fargate task per customer run, load balancer with TLS 1.2+, WAF, Secrets Manager, KMS, alarms.
+
+1. **Accounts you need:** an AWS account, a domain name, and later Paddle (payments), a GitHub App, and an email sender (Resend).
+2. **State bucket (once):** `aws s3 mb s3://<your-state-bucket>` with versioning on.
+3. **First apply:**
+   ```bash
+   cd infra/aws
+   cp terraform.tfvars.example terraform.tfvars   # set domain_name, alert_email
+   tofu init -backend-config="bucket=<your-state-bucket>" -backend-config="region=us-east-1"
+   tofu apply -target=aws_ecr_repository.repo      # image repositories first
+   ```
+4. **Push images** (tag = `latest` or a commit SHA):
+   ```bash
+   for t in api worker runner; do target=$t; [ $t = api ] && target=app
+     docker build -f apps/api/Dockerfile --target $target -t <ecr>/bunyaad/$t:latest . && docker push <ecr>/bunyaad/$t:latest; done
+   ```
+5. **Full apply:** `tofu apply`. If the domain is not in Route 53, add the DNS records from the `certificate_validation_records` output and point the domain at `load_balancer_dns`.
+6. **Keys:** fill the `integrations` secret (GitHub, Paddle, Resend, price APIs) in Secrets Manager, then restart the services.
+7. **Continuous deploy:** `.github/workflows/deploy.yml` builds, pushes and applies on every push to `main` using GitHub OIDC (set the repository variables listed in the file).
+
+Expected AWS cost before customers: roughly $150 to $250 per month (2 small API tasks, 1 worker, db.t4g.small single-AZ, NAT gateway, load balancer, WAF). Turn on `db_multi_az` when customers depend on it.
+
+## Tests
+
+```bash
+cd apps/api && npm install && node --import tsx --test --test-concurrency=1 test/*.test.ts   # 14 tests, real Postgres + OpenTofu
+python3 tests/e2e_cloud.py      # browser: sign-up to deploy, 19 checks
+python3 tests/test_pricing.py   # price sync parsers
+python3 tests/qa5.py            # designer: every service, connection and check on all 5 clouds
+```
 
 ## Live cloud prices
 
@@ -80,15 +119,25 @@ Generated files: `main.tf`, `variables.tf`, `providers.tf`, `locals.tf`, `output
 ## Project structure
 
 ```
-index.html          built app (open this)
-src/app.html        UI and engine (contains a /*CATALOG*/ placeholder)
-src/catalog.js      service catalog, prices and outputs per cloud
-tools/build.py      combines src/ into index.html
-tests/              browser tests (Playwright)
-Dockerfile          two-stage image: build with Python, serve with nginx
-docker/nginx.conf   nginx site config (gzip, security headers, /healthz)
-docker-compose.yml  one-command local run (app + price sync)
-pricing/            live price sync: sync.py, catalog.json (resource -> SKU map), Dockerfile
+index.html                 built web app (designer + SaaS pages)
+src/app.html               designer UI and engine (/*CATALOG*/ and /*CLOUD*/ placeholders)
+src/catalog.js             service catalog, prices and outputs per cloud
+src/cloud.js               SaaS layer in the browser: sign-in, projects, deploy, team, billing
+tools/build.py             combines src/ into index.html
+apps/api/                  API, worker, runner (TypeScript, Fastify, Postgres)
+  migrations/              SQL schema with row-level security
+  src/routes/              auth, orgs, projects, git, billing, runs, state, oidc, agent, runner, pricing
+  src/runner/execute.ts    runs OpenTofu for one job (container or host)
+  src/worker.ts            claims runs, drift checks, price sync, stuck-run reaper
+  src/agent.ts             self-hosted runner for customer networks
+  Dockerfile               targets: app, worker, runner
+infra/aws/                 OpenTofu for production on AWS
+pricing/                   live price sync from official cloud price lists
+scripts/setup-env.sh       creates .env with fresh secrets
+docker-compose.yml         full SaaS on one machine
+docker-compose.static.yml  old static demo (nginx)
+.github/workflows/         CI tests and AWS deploy
+tests/                     browser and pricing tests
 ```
 
 After editing anything in `src/`, rebuild:
@@ -139,20 +188,10 @@ They are created automatically when two services are connected on the board.
 
 Using the same equivalence key across clouds (`vm`, `db-pg`, `~diskatt`, …) is what lets a design convert between providers.
 
-## Tests
-
-```bash
-pip install playwright && playwright install chromium
-cd tests
-python3 qa5.py      # every service, connection type and architecture check on every cloud
-python3 qa.py       # every page and flow, roles, all clouds, mobile/tablet layout
-python3 qa_conn.py  # connecting IPs, subnets, disks; drag-to-connect
-```
-
-`qa5.py` also verifies the generated code: no missing required values, every `type.name` reference resolves, every `var.x` is declared, balanced braces, and no duplicate resource names.
-
 ## Known limits
 
 - Covers the main services of each cloud, not every resource in each provider.
-- Prices are sample list prices.
-- The generated code is checked structurally; run `terraform validate` / `tofu validate` before applying it to a real account.
+- Prices are on-demand list prices from official price lists; discounts, savings plans, tax and free tiers are not included.
+- Every generated change goes through plan and review; apply to production needs an approval.
+- Bitbucket and Azure DevOps pull requests, SAML single sign-on and SCIM are not built yet (GitHub and GitLab are).
+- The AWS infra code is formatted and reviewed but has not been applied to a real account yet.

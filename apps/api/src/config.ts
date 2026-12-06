@@ -9,6 +9,14 @@ function need(name: string, fallback?: string): string {
 
 const isProd = env.NODE_ENV === 'production';
 
+// On AWS the database password comes from Secrets Manager as separate values; build the URLs here.
+function dbUrl(user: string | undefined, pass: string | undefined): string | undefined {
+  if (!env.DB_HOST || !user || !pass) return undefined;
+  return `postgres://${encodeURIComponent(user)}:${encodeURIComponent(pass)}@${env.DB_HOST}:${env.DB_PORT ?? 5432}/${env.DB_NAME ?? 'bunyaad'}`;
+}
+if (!env.DATABASE_URL) env.DATABASE_URL = dbUrl(env.DB_USER, env.DB_PASSWORD);
+if (!env.APP_DATABASE_URL) env.APP_DATABASE_URL = dbUrl('bunyaad_app', env.APP_DB_PASSWORD);
+
 export const config = {
   isProd,
   port: Number(env.PORT ?? 8080),
@@ -24,6 +32,8 @@ export const config = {
   // RSA private key (PEM) used to sign OIDC tokens for runs. Generated on first start in dev.
   oidcPrivateKey: env.OIDC_PRIVATE_KEY,
   sessionDays: Number(env.SESSION_DAYS ?? 14),
+  // TLS to the database: path to the CA bundle (RDS: global-bundle.pem). Unset = no TLS (local Postgres).
+  dbSslCa: env.DB_SSL_CA,
   webDir: env.WEB_DIR ?? new URL('../../../', import.meta.url).pathname,
   pricesFile: env.PRICES_FILE ?? new URL('../../../data/prices.json', import.meta.url).pathname,
   email: {

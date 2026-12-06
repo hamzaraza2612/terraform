@@ -10,3 +10,7 @@ REVOKE UPDATE, DELETE ON audit_log FROM bunyaad_app;
 REVOKE ALL ON schema_migrations FROM bunyaad_app;
 GRANT USAGE ON ALL SEQUENCES IN SCHEMA public TO bunyaad_app;
 GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA public TO bunyaad_app;
+-- tables, sequences and functions added by later migrations get the same rights
+ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO bunyaad_app;
+ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT USAGE ON SEQUENCES TO bunyaad_app;
+ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT EXECUTE ON FUNCTIONS TO bunyaad_app;

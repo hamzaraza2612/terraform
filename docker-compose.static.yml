@@ -1,0 +1,30 @@
+services:
+  bunyaad:
+    build: .
+    image: bunyaad-studio:latest
+    container_name: bunyaad-studio
+    ports:
+      - "8080:8080"
+    volumes:
+      - prices:/usr/share/nginx/html/data:ro
+    depends_on:
+      - pricing
+    restart: unless-stopped
+
+  # Pulls real list prices from each cloud's official price API into data/prices.json.
+  # Azure and Oracle need no keys. Put AWS / GCP / DigitalOcean keys in a .env file (see .env.example).
+  pricing:
+    build: ./pricing
+    image: bunyaad-pricing:latest
+    container_name: bunyaad-pricing
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      PRICING_INTERVAL_HOURS: ${PRICING_INTERVAL_HOURS:-24}
+    volumes:
+      - prices:/data
+    restart: unless-stopped
+
+volumes:
+  prices:

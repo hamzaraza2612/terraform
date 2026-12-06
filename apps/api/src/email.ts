@@ -14,5 +14,6 @@ export async function sendEmail(to: string, subject: string, text: string) {
     if (!r.ok) throw new Error(`email failed: ${r.status} ${await r.text()}`);
     return;
   }
-  if (!config.isProd) console.log(`\n[email] to=${to} subject=${subject}\n${text}\n`);
+  // 'log' provider: print the email (development, or self-hosting without an email service yet)
+  console.log(`\n[email] to=${to} subject=${subject}\n${text}\n`);
 }

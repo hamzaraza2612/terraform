@@ -1,0 +1,44 @@
+# Build images, push to Amazon ECR and roll out on ECS. Uses GitHub OIDC: no AWS keys in GitHub.
+# Set repository variables: AWS_REGION, AWS_DEPLOY_ROLE_ARN, ECR_REGISTRY, ECS_CLUSTER (from infra outputs).
+name: deploy
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+  id-token: write
+concurrency: deploy-prod
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - uses: actions/checkout@v4
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+      - uses: aws-actions/amazon-ecr-login@v2
+      - name: Build and push images
+        env:
+          REG: ${{ vars.ECR_REGISTRY }}
+          TAG: ${{ github.sha }}
+        run: |
+          for t in api worker runner; do
+            target=$t; [ "$t" = api ] && target=app
+            docker build -f apps/api/Dockerfile --target "$target" -t "$REG/bunyaad/$t:$TAG" .
+            docker push "$REG/bunyaad/$t:$TAG"
+          done
+      - uses: opentofu/setup-opentofu@v1
+        with: { tofu_version: 1.10.7, tofu_wrapper: false }
+      - name: Roll out the new images
+        working-directory: infra/aws
+        env:
+          TF_VAR_image_tag: ${{ github.sha }}
+          TF_VAR_domain_name: ${{ vars.DOMAIN_NAME }}
+          TF_VAR_route53_zone_id: ${{ vars.ROUTE53_ZONE_ID }}
+          TF_VAR_alert_email: ${{ vars.ALERT_EMAIL }}
+        run: |
+          tofu init -input=false -backend-config="bucket=${{ vars.STATE_BUCKET }}" -backend-config="region=${{ vars.AWS_REGION }}"
+          tofu apply -input=false -auto-approve

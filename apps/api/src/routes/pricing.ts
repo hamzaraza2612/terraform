@@ -1,11 +1,16 @@
 import type { FastifyInstance } from 'fastify';
 import { readFile, stat } from 'node:fs/promises';
 import { config } from '../config.js';
+import { one } from '../db.js';
 
 // Live list prices written daily by the pricing service (pricing/sync.py). Shared by all tenants.
 let cache: { mtime: number; body: any } | undefined;
 
+let dbCache: { at: number; body: any } | undefined;
 export async function prices(): Promise<any | null> {
+  if (dbCache && Date.now() - dbCache.at < 300e3) return dbCache.body;
+  const row = await one('SELECT body FROM price_snapshots ORDER BY id DESC LIMIT 1').catch(() => undefined);
+  if (row) { dbCache = { at: Date.now(), body: row.body }; return row.body; }
   try {
     const s = await stat(config.pricesFile);
     if (!cache || cache.mtime !== s.mtimeMs) cache = { mtime: s.mtimeMs, body: JSON.parse(await readFile(config.pricesFile, 'utf8')) };

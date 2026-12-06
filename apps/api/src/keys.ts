@@ -55,3 +55,14 @@ export async function verifyStateToken(token: string): Promise<{ org: string; en
     return payload as any;
   } catch { return null; }
 }
+
+/** One-run credential for a managed runner task (ECS): it may fetch and report on exactly that run. */
+export async function runnerToken(runId: string, minutes: number) {
+  const k = await keys();
+  return new SignJWT({}).setProtectedHeader({ alg: 'RS256', kid: k.kid }).setIssuer(config.publicUrl).setAudience('bunyaad-runner')
+    .setSubject(runId).setIssuedAt().setExpirationTime(`${minutes}m`).sign(k.priv);
+}
+export async function verifyRunnerToken(token: string): Promise<string | null> {
+  try { return (await jwtVerify(token, (await keys()).pub, { issuer: config.publicUrl, audience: 'bunyaad-runner' })).payload.sub ?? null; }
+  catch { return null; }
+}

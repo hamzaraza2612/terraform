@@ -1,0 +1,41 @@
+name: ci
+on:
+  pull_request:
+  push:
+    branches: [main, saas]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env: { POSTGRES_PASSWORD: postgres }
+        ports: ["5432:5432"]
+        options: --health-cmd pg_isready --health-interval 5s --health-retries 20
+    env:
+      TEST_DATABASE_URL: postgres://postgres:postgres@localhost:5432/bunyaad_test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm, cache-dependency-path: apps/api/package-lock.json }
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - uses: opentofu/setup-opentofu@v1
+        with: { tofu_version: 1.10.7, tofu_wrapper: false }
+      - name: API type check and tests (real Postgres + OpenTofu)
+        working-directory: apps/api
+        run: |
+          npm ci
+          npx tsc --noEmit -p .
+          node --import tsx --test --test-concurrency=1 test/*.test.ts
+      - name: Price sync tests
+        run: python3 tests/test_pricing.py
+      - name: Build web app
+        run: python3 tools/build.py
+      - name: Infra format
+        run: tofu fmt -check -recursive infra
+      - name: Dependency audit
+        working-directory: apps/api
+        run: npm audit --omit=dev --audit-level=high
