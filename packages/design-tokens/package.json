@@ -1,0 +1,8 @@
+{
+  "name": "@bunyaad/design-tokens",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Colour, type, space, radius, elevation and motion tokens for every Bunyaad UI.",
+  "main": "tokens.css",
+  "files": ["tokens.css"]
+}

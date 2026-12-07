@@ -1,0 +1,249 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Bunyaad · design direction preview</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../../packages/design-tokens/tokens.css">
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:var(--color-ground);color:var(--color-ink);font:var(--weight-regular) var(--text-md)/var(--leading-md) var(--font-sans);-webkit-font-smoothing:antialiased}
+button{font:inherit;color:inherit;cursor:pointer}
+:focus-visible{outline:none;box-shadow:var(--ring-focus);border-radius:var(--radius-md)}
+.mono{font-family:var(--font-mono)}
+.muted{color:var(--color-ink-muted)}
+
+/* top bar */
+.top{height:var(--topbar-h);display:flex;align-items:center;gap:var(--space-3);padding:0 var(--space-6);background:var(--color-surface);border-bottom:var(--border)}
+.brand{font-weight:var(--weight-semibold);display:flex;align-items:center;gap:var(--space-2)}
+.brand i{width:18px;height:18px;border-radius:var(--radius-sm);background:var(--color-ink);display:inline-block}
+.crumb{color:var(--color-ink-muted)}
+.env{font:var(--weight-medium) var(--text-xs)/var(--leading-xs) var(--font-sans);padding:2px var(--space-2);border-radius:var(--radius-sm);letter-spacing:.04em}
+.env.prod{background:var(--env-prod-bg);color:var(--env-prod-ink)}
+.spacer{flex:1}
+.k{display:flex;align-items:center;gap:var(--space-2);height:var(--control-h-sm);padding:0 var(--space-3);border:var(--border);border-radius:var(--radius-md);background:var(--color-surface-2);color:var(--color-ink-muted);font-size:var(--text-sm);min-width:260px}
+kbd{font:var(--text-xs) var(--font-mono);border:var(--border);border-radius:var(--radius-sm);padding:0 var(--space-1);margin-left:auto;background:var(--color-surface)}
+.btn{height:var(--control-h-md);padding:0 var(--space-4);border-radius:var(--radius-md);border:var(--border);background:var(--color-surface);font-weight:var(--weight-medium);transition:background var(--dur-fast) var(--ease-out)}
+.btn:hover{background:var(--color-surface-2)}
+.btn.primary{background:var(--color-accent);color:var(--color-accent-ink);border-color:transparent}
+.btn.primary:hover{background:var(--color-accent-hover)}
+.btn.ghost{border-color:transparent;background:transparent}
+
+/* page */
+main{max-width:var(--content-max);margin:0 auto;padding:var(--space-8) var(--space-6) var(--space-16)}
+.head{display:flex;align-items:flex-start;gap:var(--space-4);margin-bottom:var(--space-6)}
+h1{font:var(--weight-semibold) var(--text-2xl)/var(--leading-2xl) var(--font-sans);letter-spacing:var(--tracking-tight);margin:0 0 var(--space-1)}
+h2{font:var(--weight-semibold) var(--text-lg)/var(--leading-lg) var(--font-sans);margin:0}
+.summary{display:flex;flex-wrap:wrap;gap:var(--space-2);margin-top:var(--space-3)}
+.chip{display:inline-flex;align-items:center;gap:6px;height:var(--control-h-sm);padding:0 var(--space-3);border-radius:var(--radius-full);font-size:var(--text-sm);font-weight:var(--weight-medium);border:var(--border);background:var(--color-surface)}
+.dot{width:8px;height:8px;border-radius:50%}
+.risk{background:var(--color-warn-soft);color:var(--color-warn);border-color:transparent}
+.c-create{color:var(--impact-create)} .c-update{color:var(--impact-update)} .c-destroy{color:var(--impact-destroy)}
+.card{background:var(--color-surface);border:var(--border);border-radius:var(--radius-lg)}
+.pad{padding:var(--space-5) var(--space-6)}
+.grid{display:grid;grid-template-columns:1fr 340px;gap:var(--space-4);margin-bottom:var(--space-4)}
+ul.plain{margin:var(--space-3) 0 0;padding:0;list-style:none;display:grid;gap:var(--space-3)}
+ul.plain li{display:grid;grid-template-columns:20px 1fr;gap:var(--space-2)}
+.tag{display:inline-grid;place-items:center;width:20px;height:20px;border-radius:var(--radius-sm);font:var(--weight-semibold) var(--text-xs) var(--font-mono)}
+.tag.create{background:var(--impact-create-soft);color:var(--impact-create)}
+.tag.update{background:var(--impact-update-soft);color:var(--impact-update)}
+.tag.none{background:var(--color-surface-2);color:var(--color-ink-muted)}
+.checks{display:grid;gap:var(--space-3);margin-top:var(--space-3)}
+.row{display:flex;align-items:center;gap:var(--space-2);font-size:var(--text-sm)}
+.row b{font-weight:var(--weight-medium);color:var(--color-ink)}
+.row .v{margin-left:auto}
+.ok{color:var(--color-ok)} .warn{color:var(--color-warn)}
+
+/* diagram */
+.dhead{display:flex;align-items:center;gap:var(--space-3);padding:var(--space-4) var(--space-6);border-bottom:var(--border)}
+.seg{display:inline-flex;border:var(--border);border-radius:var(--radius-md);overflow:hidden}
+.seg button{border:0;background:transparent;height:var(--control-h-sm);padding:0 var(--space-3);font-size:var(--text-sm);color:var(--color-ink-muted)}
+.seg button[aria-pressed=true]{background:var(--color-surface-3);color:var(--color-ink);font-weight:var(--weight-medium)}
+.board{position:relative;height:420px;background:var(--color-canvas);background-image:radial-gradient(var(--color-line) 1px,transparent 1px);background-size:16px 16px;border-radius:0 0 var(--radius-lg) var(--radius-lg);overflow:hidden}
+.grp{position:absolute;border:1px dashed var(--color-line-strong);border-radius:var(--radius-lg)}
+.grp>span{position:absolute;top:-10px;left:var(--space-3);background:var(--color-canvas);padding:0 var(--space-1);font-size:var(--text-xs);color:var(--color-ink-muted);font-weight:var(--weight-medium)}
+.grp.vpc{border-style:solid;background:color-mix(in srgb,var(--color-surface) 55%,transparent)}
+.node{position:absolute;width:216px;height:56px;display:flex;align-items:center;gap:var(--space-3);padding:0 var(--space-3);background:var(--color-surface);border:var(--border-strong);border-radius:var(--radius-md);transition:opacity var(--dur-slow) var(--ease-out)}
+.node .ic{width:28px;height:28px;border-radius:var(--radius-sm);display:grid;place-items:center;font:var(--weight-semibold) 11px var(--font-mono);color:var(--color-surface)}
+.node .t{font-weight:var(--weight-medium);font-size:var(--text-sm);line-height:var(--leading-sm)}
+.node .s{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:150px;font-size:var(--text-xs);line-height:var(--leading-xs);color:var(--color-ink-muted)}
+.node .badge{position:absolute;top:-9px;right:var(--space-2);font:var(--weight-semibold) 10px/16px var(--font-sans);padding:0 6px;border-radius:var(--radius-full);letter-spacing:.03em}
+.node.create{border:2px solid var(--impact-create);box-shadow:0 0 0 4px var(--impact-create-soft)}
+.node.create .badge{background:var(--impact-create);color:var(--color-surface)}
+.node.update{border:2px solid var(--impact-update);box-shadow:0 0 0 4px var(--impact-update-soft)}
+.node.update .badge{background:var(--impact-update);color:var(--color-surface)}
+.board.diff .node.same{opacity:var(--impact-unchanged-opacity)}
+.board.before .node.create, .board.before .e-new{display:none}
+.board.before .node.update{border:var(--border-strong);box-shadow:none}
+.board.before .node.update .badge{display:none}
+.board.before .node.update .after{display:none}
+.board:not(.before) .node.update .before{display:none}
+svg.edges{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.legend{display:flex;gap:var(--space-3);font-size:var(--text-xs);color:var(--color-ink-muted);margin-left:auto}
+.legend i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px;vertical-align:-1px}
+
+/* collapsibles */
+details{border-top:var(--border)}
+details:first-child{border-top:0}
+summary{list-style:none;cursor:pointer;display:flex;gap:var(--space-3);align-items:center;padding:var(--space-4) var(--space-6);font-weight:var(--weight-medium)}
+summary::before{content:"▸";color:var(--color-ink-muted);transition:transform var(--dur-base) var(--ease-out)}
+details[open] summary::before{transform:rotate(90deg)}
+summary .muted{font-weight:var(--weight-regular);font-size:var(--text-sm)}
+pre{margin:0 var(--space-6) var(--space-5);padding:var(--space-4);background:var(--color-code-bg);border:var(--border);border-radius:var(--radius-md);font:var(--text-sm)/var(--leading-sm) var(--font-mono);overflow:auto}
+.add{color:var(--impact-create)} .chg{color:var(--impact-update)}
+
+/* token sheet */
+.tokens{margin-top:var(--space-12)}
+.sw{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:var(--space-3);margin-top:var(--space-4)}
+.sw div{border:var(--border);border-radius:var(--radius-md);overflow:hidden;font-size:var(--text-xs);background:var(--color-surface)}
+.sw div i{display:block;height:40px}
+.sw div span{display:block;padding:var(--space-2)}
+.scale{display:grid;gap:var(--space-2);margin-top:var(--space-4)}
+.scale div{display:flex;align-items:baseline;gap:var(--space-4)}
+.scale code{width:90px;color:var(--color-ink-muted);font:var(--text-xs) var(--font-mono)}
+</style>
+</head>
+<body>
+<header class="top">
+  <span class="brand"><i></i>Bunyaad</span>
+  <span class="crumb">/</span><span>acme-shop</span>
+  <span class="crumb">/</span><span class="env prod">PROD</span>
+  <span class="spacer"></span>
+  <span class="k">Search or add a service<kbd>⌘K</kbd></span>
+  <button class="btn ghost" id="theme" aria-label="Switch theme">Theme</button>
+</header>
+
+<main>
+  <div class="head">
+    <div>
+      <div class="muted" style="font-size:var(--text-sm)">Change from Ayesha · 2 unsaved edits</div>
+      <h1>Add a session cache and resize web</h1>
+      <div class="summary">
+        <span class="chip risk"><span class="dot" style="background:currentColor"></span>Medium risk: short downtime</span>
+        <span class="chip"><b class="c-create">+2</b> create</span>
+        <span class="chip"><b class="c-update">~1</b> update</span>
+        <span class="chip"><b class="muted">0</b> destroy</span>
+        <span class="chip">+$68.91/mo</span>
+        <span class="chip"><span class="ok">✓</span> Checks pass</span>
+      </div>
+    </div>
+    <span class="spacer"></span>
+    <button class="btn">Edit design</button>
+    <button class="btn primary">Open pull request</button>
+  </div>
+
+  <div class="grid">
+    <section class="card pad">
+      <h2>In plain words</h2>
+      <ul class="plain">
+        <li><span class="tag create">+</span><span>Adds a Redis cache, <b>sessions</b>, in the private data subnets. It has no public address, and only <b>web</b> can reach it, on port 6379.</span></li>
+        <li><span class="tag update">~</span><span>Resizes <b>web</b> from t3.micro to t3.medium. AWS stops and starts each instance to do this: <b>about 1–2 minutes of downtime</b> per instance. Merge outside busy hours.</span></li>
+        <li><span class="tag none">0</span><span>Nothing is deleted. The database <b>app-db</b> is not touched.</span></li>
+      </ul>
+    </section>
+    <section class="card pad">
+      <h2>Before you merge</h2>
+      <div class="checks">
+        <div class="row"><span class="ok">✓</span><b>Code is valid</b><span class="v muted">tofu validate</span></div>
+        <div class="row"><span class="ok">✓</span><b>Security</b><span class="v muted">12 rules passed</span></div>
+        <div class="row"><span class="ok">✓</span><b>Data safety</b><span class="v muted">no data loss</span></div>
+        <div class="row"><span class="warn">!</span><b>Availability</b><span class="v warn">short downtime</span></div>
+        <div class="row"><span class="muted">$</span><b>Cost</b><span class="v">$150.40 → $219.31/mo</span></div>
+      </div>
+    </section>
+  </div>
+
+  <section class="card" style="margin-bottom:var(--space-4)">
+    <div class="dhead">
+      <h2>What changes</h2>
+      
+      <div class="legend"><span><i style="background:var(--impact-create)"></i>Create</span><span><i style="background:var(--impact-update)"></i>Update</span><span><i style="background:var(--impact-destroy)"></i>Destroy</span><span><i style="background:var(--color-line-strong)"></i>Unchanged</span></div>
+      <div class="seg" role="group" aria-label="Diagram view">
+        <button data-v="before" aria-pressed="false">Before</button>
+        <button data-v="after" aria-pressed="false">After</button>
+        <button data-v="diff" aria-pressed="true">Changes only</button>
+      </div>
+    </div>
+    <div class="board diff" id="board">
+      <div class="grp" style="left:20px;top:24px;width:1118px;height:372px"><span>AWS · us-east-1</span></div>
+      <div class="grp vpc" style="left:40px;top:56px;width:1078px;height:320px"><span>main-vpc · 10.0.0.0/16</span></div>
+      <div class="grp" style="left:64px;top:92px;width:300px;height:264px"><span>Public subnets · 2 zones</span></div>
+      <div class="grp" style="left:400px;top:92px;width:320px;height:264px"><span>Private app subnets</span></div>
+      <div class="grp" style="left:756px;top:92px;width:340px;height:264px"><span>Private data subnets</span></div>
+
+      <svg class="edges" aria-hidden="true">
+        <defs><marker id="ar" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="var(--color-ink-faint)"/></marker>
+        <marker id="arn" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="var(--impact-create)"/></marker></defs>
+        <path d="M332 196 H390 V168 H460" fill="none" stroke="var(--color-ink-faint)" stroke-width="1.5" marker-end="url(#ar)"/>
+        <path d="M676 168 H818" fill="none" stroke="var(--color-ink-faint)" stroke-width="1.5" marker-end="url(#ar)"/>
+        <path class="e-new" d="M600 196 V292 H818" fill="none" stroke="var(--impact-create)" stroke-width="2" stroke-dasharray="6 4" marker-end="url(#arn)"/>
+      </svg>
+
+      <div class="node same" style="left:116px;top:168px"><span class="ic" style="background:var(--cat-network)">LB</span><span><div class="t">web-lb</div><div class="s">Load balancer</div></span></div>
+      <div class="node same" style="left:116px;top:264px"><span class="ic" style="background:var(--cat-security)">FW</span><span><div class="t">web-fw</div><div class="s">Firewall · 443 in</div></span></div>
+      <div class="node update" style="left:460px;top:140px"><span class="badge">UPDATE</span><span class="ic" style="background:var(--cat-compute)">EC2</span><span><div class="t">web ×2</div><div class="s"><span class="before">t3.micro · $15.18/mo</span><span class="after">t3.micro → <b>t3.medium</b></span></div></span></div>
+      <div class="node same" style="left:820px;top:140px"><span class="ic" style="background:var(--cat-database)">DB</span><span><div class="t">app-db</div><div class="s">Postgres 16 · Multi-AZ</div></span></div>
+      <div class="node create" style="left:820px;top:264px"><span class="badge">NEW</span><span class="ic" style="background:var(--cat-database)">RC</span><span><div class="t">sessions</div><div class="s">Redis 7 · +$23.36/mo</div></span></div>
+    </div>
+  </section>
+
+  <section class="card">
+    <details><summary>Code changes <span class="muted">3 files · +24 −1</span></summary>
+<pre><span class="chg">  resource "aws_instance" "web" {
+-   instance_type = "t3.micro"
++   instance_type = "t3.medium"</span>
+<span class="add">+ resource "aws_elasticache_replication_group" "sessions" {
++   description                = "Session cache for web"
++   engine                     = "redis"
++   node_type                  = var.cache_node_type
++   at_rest_encryption_enabled = true
++   transit_encryption_enabled = true
++   subnet_group_name          = aws_elasticache_subnet_group.cache.name
++   security_group_ids         = [aws_security_group.cache.id]
++ }</span></pre></details>
+    <details><summary>Checks <span class="muted">12 passed · 0 failed</span></summary><pre>✓ encryption at rest   ✓ encryption in transit   ✓ no public address
+✓ least-privilege security group   ✓ required tags   ✓ pinned provider versions</pre></details>
+    <details><summary>Cost detail <span class="muted">+$68.91/mo</span></summary><pre>sessions  cache.t4g.small × 1       +$23.36
+web       t3.micro → t3.medium × 2  +$45.55</pre></details>
+    <details><summary>Raw plan <span class="muted">for reviewers who want it</span></summary><pre>Plan: 2 to add, 1 to change, 0 to destroy.</pre></details>
+  </section>
+
+  <section class="tokens">
+    <h2>Tokens</h2>
+    <div class="sw">
+      <div><i style="background:var(--color-ground)"></i><span>ground</span></div>
+      <div><i style="background:var(--color-surface)"></i><span>surface</span></div>
+      <div><i style="background:var(--color-ink)"></i><span>ink</span></div>
+      <div><i style="background:var(--color-ink-muted)"></i><span>ink-muted</span></div>
+      <div><i style="background:var(--color-accent)"></i><span>accent (actions)</span></div>
+      <div><i style="background:var(--impact-create)"></i><span>create / ok</span></div>
+      <div><i style="background:var(--impact-update)"></i><span>update / warn</span></div>
+      <div><i style="background:var(--impact-destroy)"></i><span>destroy / critical</span></div>
+    </div>
+    <div class="scale">
+      <div><code>3xl 32/40</code><span style="font-size:var(--text-3xl);line-height:var(--leading-3xl);font-weight:600;letter-spacing:var(--tracking-tight)">$219.31/mo</span></div>
+      <div><code>2xl 24/32</code><span style="font-size:var(--text-2xl);font-weight:600;letter-spacing:var(--tracking-tight)">Page title</span></div>
+      <div><code>xl 20/28</code><span style="font-size:var(--text-xl);font-weight:600">Section title</span></div>
+      <div><code>lg 16/24</code><span style="font-size:var(--text-lg);font-weight:600">Card title</span></div>
+      <div><code>md 14/20</code><span>Body text, inputs and buttons</span></div>
+      <div><code>sm 13/18</code><span style="font-size:var(--text-sm)">Secondary text and tables</span></div>
+      <div><code>xs 12/16</code><span style="font-size:var(--text-xs)" class="muted">Badges and captions</span></div>
+    </div>
+  </section>
+</main>
+<script>
+const board=document.getElementById('board');
+document.querySelectorAll('.seg button').forEach(b=>b.addEventListener('click',()=>{
+  document.querySelectorAll('.seg button').forEach(x=>x.setAttribute('aria-pressed',x===b));
+  board.classList.remove('before','after','diff');board.classList.add(b.dataset.v);
+}));
+const root=document.documentElement;
+document.getElementById('theme').addEventListener('click',()=>{
+  const dark=root.dataset.theme?root.dataset.theme==='dark':matchMedia('(prefers-color-scheme: dark)').matches;
+  root.dataset.theme=dark?'light':'dark';
+});
+</script>
+</body>
+</html>
