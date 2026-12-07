@@ -63,8 +63,12 @@ export async function requireUser(req: FastifyRequest): Promise<Principal> {
   if (!req.principal) throw new HttpError(401, 'unauthenticated', 'Please sign in');
   // Cookie-based writes must come from our own pages (CSRF defence in addition to SameSite).
   if (req.principal.kind === 'session' && !['GET', 'HEAD', 'OPTIONS'].includes(req.method)) {
+    // Same-origin rule: the page that sends the request must come from this server's own address
+    // (whatever IP or domain it is reached on), or from PUBLIC_URL. Other sites cannot forge Origin.
     const origin = req.headers.origin;
-    if (origin && origin !== config.publicUrl && !(!config.isProd && /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin)))
+    let sameHost = false;
+    try { sameHost = !!origin && new URL(origin).host === req.headers.host; } catch { /* bad Origin header */ }
+    if (origin && !sameHost && origin !== config.publicUrl && !(!config.isProd && /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin)))
       throw new HttpError(403, 'bad_origin', 'Request blocked: wrong origin');
   }
   return req.principal;

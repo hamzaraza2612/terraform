@@ -144,6 +144,9 @@ test('roles, invites, seat limits and API tokens', async () => {
   assert.equal((await api.get(`/api/orgs/${other.org}/projects`)).status, 404);
   // cookie writes from a foreign site are refused
   assert.equal((await o.c.req('POST', `/api/orgs/${o.org}/projects`, { name: 'csrf', cloud: 'aws' }, { origin: 'https://evil.example' })).status, 403);
+  // reached on another address (server IP): a page from that same address may write
+  assert.equal((await o.c.req('POST', `/api/orgs/${o.org}/projects`, { name: 'by-ip', cloud: 'aws' }, { origin: 'http://203.0.113.7:9090', host: '203.0.113.7:9090' })).status, 200);
+  assert.equal((await o.c.req('POST', `/api/orgs/${o.org}/projects`, { name: 'by-ip2', cloud: 'aws' }, { origin: 'http://203.0.113.8:9090', host: '203.0.113.7:9090' })).status, 403);
 });
 
 test('design versions are append-only and conflicts are caught', async () => {
