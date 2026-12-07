@@ -34,20 +34,18 @@ async function cloudBoot() {
 async function cloudStart(me) {
   CLOUD.on = true; CLOUD.me = me;
   hideAuth();
-  if (!NAV.some(n => n[0] === 'projects')) {
-    NAV.unshift(['projects', 'Projects', 'book']);
-    NAV.splice(NAV.findIndex(n => n[0] === 'changes') + 1, 0, ['deploy', 'Deploy & runs', 'changes']);
-    NAV.splice(NAV.findIndex(n => n[0] === 'settings'), 0, ['team', 'Team', 'act'], ['billing', 'Plan & billing', 'cost']);
-  }
+  // the cloud app shows only real data: drop the demo's sample history, scans and modules
+  S.prs = []; S.activity = []; S.scan = null; S.modules = []; S.nodes = []; S.proj.name = '';
   const q = new URLSearchParams(location.search);
   if (q.get('invite')) { const r = await act(() => api('POST', '/api/invites/accept', { token: q.get('invite') }), 'Invitation accepted'); if (r) { CLOUD.me = r; CLOUD.org = r.orgs.find(o => o.id === r.org_id); } }
   CLOUD.org = CLOUD.org || CLOUD.me.orgs.find(o => o.id === (q.get('org') || localStorage.getItem('bny_org'))) || CLOUD.me.orgs[0];
   if (q.get('git') === 'connected') toast('GitHub connected');
-  history.replaceState(null, '', location.pathname);
+  const route = parseRoute(INIT_HASH);
+  history.replaceState(null, '', location.pathname + location.hash);
   await loadOrg();
-  const pid = q.get('project') || sessionStorage.getItem('bny_project');
-  if (pid && await openProject(pid, true)) return;
-  S.page = 'projects'; render();
+  const pid = q.get('project') || route?.project || (route ? null : sessionStorage.getItem('bny_project'));
+  if (pid && await openProject(pid, true, route?.page)) return;
+  S.page = route && !route.project && GPAGES.includes(route.page) ? route.page : 'projects'; render();
 }
 
 async function loadOrg() {
@@ -91,10 +89,10 @@ function showAuth(msg) {
 function hideAuth() { const el = $('auth'); if (el) el.hidden = true; }
 
 // ---------- projects
-async function openProject(id, quiet) {
+async function openProject(id, quiet, page) {
   try {
     const r = await api('GET', orgUrl(`/projects/${id}`));
-    CLOUD.project = r.project; CLOUD.envs = r.environments; CLOUD.runs = []; CLOUD.run = null; CLOUD.vars = null; CLOUD.runsLoaded = false; CLOUD.prUrl = null;
+    CLOUD.project = r.project; CLOUD.envs = r.environments; CLOUD.runs = []; CLOUD.run = null; CLOUD.vars = null; CLOUD.runsLoaded = false; CLOUD.prUrl = null; CLOUD.versions = null; CLOUD.audit = null;
     const g = r.latest?.graph;
     if (g && g.nodes) { S.cloud = g.cloud || r.project.cloud; S.nodes = g.nodes; S.seq = Math.max(1, g.seq || 1); if (g.region) S.region[S.cloud] = g.region; if (g.proj) Object.assign(S.proj, g.proj); }
     else { S.cloud = r.project.cloud; S.nodes = []; S.region[S.cloud] = r.project.region; }
@@ -102,7 +100,7 @@ async function openProject(id, quiet) {
     CLOUD.version = r.latest?.version || 0;
     CLOUD.saved = snapObj(); S.deployed = CLOUD.saved;
     try { sessionStorage.setItem('bny_project', id); } catch {}
-    S.page = 'design'; render();
+    S.page = page || (S.nodes.length ? 'overview' : 'design'); render();
     return true;
   } catch (e) { if (!quiet) toast(e.message); return false; }
 }
@@ -112,28 +110,44 @@ async function saveProject(message) {
   const graph = { nodes: S.nodes, cloud: S.cloud, seq: S.seq, region: S.region[S.cloud], proj: { owner: S.proj.owner, cc: S.proj.cc, budget: S.proj.budget } };
   const r = await act(() => api('POST', projUrl('/versions'), { graph, files: files(), cost_month: Math.round(total('prod') * 100) / 100,
     message: message || '', base_version: CLOUD.version }));
-  if (r) { CLOUD.version = r.version.version; CLOUD.saved = snapObj(); toast(`Saved as version ${CLOUD.version}`); render(); }
+  if (r) { CLOUD.version = r.version.version; CLOUD.saved = snapObj(); CLOUD.versions = null; toast(`Saved as version ${CLOUD.version}`); render(); }
   return r;
 }
 
 CPAGES.projects = function () {
-  const P = CLOUD.projects || [], lim = CLOUD.info?.plan?.maxProjects;
-  $('main').innerHTML = `<div class="page">${pageHead('Projects', `${esc(CLOUD.org.name)} · ${esc(CLOUD.info?.plan?.name || '')} plan${lim ? ` · ${P.length} of ${lim} projects` : ''}`, '')}
-  <div class="grid g3" style="margin-bottom:14px">
-    <form class="card" style="padding:16px" id="newp"><h2 style="margin:0 0 10px;font-size:15px">New project</h2>
-      <div class="field"><label for="np-name">Name</label><input class="inp" id="np-name" required maxlength="80" placeholder="web-shop"></div>
-      <div class="field"><label for="np-cloud">Cloud</label><select class="inp" id="np-cloud">${Object.entries(CL).map(([k, v]) => `<option value="${k}">${v.label}</option>`).join('')}</select></div>
-      <button class="btn pri">Create project</button></form>
-    ${P.map(p => `<button class="card cl-proj" data-cl="open" data-id="${p.id}"><b>${esc(p.name)}</b><span class="pill">${esc(CL[p.cloud]?.label || p.cloud)}</span>
-      <small>${esc(p.region)} · ${p.latest_version ? `version ${p.latest_version}` : 'empty'}${p.cost_month != null ? ` · ${money(+p.cost_month)}/mo` : ''}</small>
-      <small>${p.git_repo ? esc(p.git_repo) : 'No repository yet'} · updated ${when(p.updated_at)}</small></button>`).join('')}
-  </div>${P.length ? '' : '<div class="empty">No projects yet. Create one to start drawing.</div>'}</div>`;
-  $('newp').onsubmit = async e => {
-    e.preventDefault();
-    const r = await act(() => api('POST', orgUrl('/projects'), { name: $('np-name').value, cloud: $('np-cloud').value }), 'Project created');
-    if (r) { await loadOrg(); openProject(r.project.id); }
-  };
+  const P = CLOUD.projects || [], lim = CLOUD.info?.plan?.maxProjects, full = lim !== null && lim !== undefined && P.length >= lim;
+  const q = (CLOUD.pq || '').toLowerCase(), L = P.filter(p => !q || p.name.toLowerCase().includes(q) || (p.git_repo || '').toLowerCase().includes(q));
+  $('main').innerHTML = `<div class="page">${pageHead('Projects', `${esc(CLOUD.org.name)} · ${esc(CLOUD.info?.plan?.name || '')} plan${lim ? ` · ${P.length} of ${lim} projects` : ''}`,
+    `${P.length > 3 ? `<input class="inp" id="pq" placeholder="Find a project" aria-label="Find a project" value="${esc(CLOUD.pq || '')}" style="width:220px">` : ''}<button class="btn pri" data-cl="new-project"${full ? ' disabled title="Upgrade for more projects"' : ''}>New project</button>`)}
+  ${P.length ? `<div class="pgrid">${L.map(p => `<button class="card pcard" data-cl="open" data-id="${p.id}">
+     <div class="pc-top"><i class="cdot" style="--cd:${CL[p.cloud]?.dot}"></i><span>${esc(CL[p.cloud]?.label || p.cloud)}</span><span class="grow"></span><small>${esc(p.region)}</small></div>
+     <b class="pc-name">${esc(p.name)}</b>
+     <div class="pc-stats"><div><small>Version</small><b>${p.latest_version || '·'}</b></div><div><small>Per month</small><b>${p.cost_month != null ? money(+p.cost_month) : '·'}</b></div><div><small>Updated</small><b>${when(p.updated_at)}</b></div></div>
+     <div class="pc-foot">${p.git_repo ? `<span class="mono">${esc(p.git_repo)}</span>` : '<span class="muted">No repository</span>'}</div></button>`).join('')}
+     ${full ? '' : '<button class="card pcard pnew" data-cl="new-project"><b>+ New project</b><small>Blank, from a blueprint, or import Terraform</small></button>'}</div>`
+  : `<div class="card hero"><h2>Create your first project</h2><p class="muted">A project is one set of infrastructure: one cloud, three environments (dev, staging, prod), one Git folder.</p>
+     <div class="hero-opts"><button class="card" data-cl="new-project"><b>Start blank</b><small>Pick a cloud and add services one by one</small></button><button class="card" data-cl="new-project" data-tpl="1"><b>From a blueprint</b><small>Web app, static site, Kubernetes and more</small></button><button class="card" data-cl="new-project" data-imp="1"><b>Import Terraform</b><small>Paste existing .tf code to draw it</small></button></div></div>`}
+  </div>`;
+  const pq = $('pq'); if (pq) pq.oninput = () => { CLOUD.pq = pq.value; const pos = pq.selectionStart; render(); const n = $('pq'); n.focus(); n.setSelectionRange(pos, pos); };
 };
+
+function newProjectDialog(opt = {}) {
+  CLOUD.npCloud = CLOUD.npCloud || 'aws';
+  openDlg('New project', `<form id="npf" class="np mb"><div class="field"><label for="np-name">Project name</label><input class="inp" id="np-name" required maxlength="80" placeholder="web-shop" autocomplete="off"></div>
+   <div class="field"><span class="lbl">Cloud</span><div class="np-clouds" role="radiogroup" aria-label="Cloud">${Object.entries(CL).map(([k, v]) => `<label class="np-c"><input type="radio" name="np-cloud" value="${k}"${k === CLOUD.npCloud ? ' checked' : ''}><span><i class="cdot" style="--cd:${v.dot}"></i><b>${v.label}</b><small>${CAT[k].length} services</small></span></label>`).join('')}</div></div>
+   <p class="muted" style="font-size:12.5px;margin:0 0 12px">Creates dev, staging and prod environments. Production applies need an approval.</p>
+   <button class="btn pri" style="width:100%">Create project</button></form>`);
+  setTimeout(() => $('np-name')?.focus(), 40);
+  $('npf').onsubmit = async e => {
+    e.preventDefault();
+    const cloud = document.querySelector('[name=np-cloud]:checked').value;
+    const r = await act(() => api('POST', orgUrl('/projects'), { name: $('np-name').value, cloud }), 'Project created');
+    if (!r) return;
+    closeDlg(); await loadOrg(); await openProject(r.project.id, false, 'design');
+    if (opt.tpl) { S.ltab = 'tpl'; render(); }
+    if (opt.imp) { S.page = 'drift'; render(); }
+  };
+}
 
 // ---------- deploy: Git, environments, runs
 CPAGES.deploy = function () {
@@ -264,10 +278,14 @@ async function checkout(planId) {
 // ---------- top bar additions and actions
 function cloudTop() {
   if (!CLOUD.on || !CLOUD.me) return '';
-  const orgs = CLOUD.me.orgs;
-  return `${CLOUD.project ? `<button class="btn sm${isDirty() ? ' pri' : ''}" data-cl="save" title="Ctrl+S">${isDirty() ? 'Save' : `Saved · v${CLOUD.version}`}</button>` : ''}
-    <select class="inp" style="min-height:32px;width:auto;max-width:180px" id="cl-org" aria-label="Organization">${orgs.map(o => `<option value="${o.id}"${o.id === CLOUD.org?.id ? ' selected' : ''}>${esc(o.name)}</option>`).join('')}<option value="__new">+ New organization</option></select>
-    <button class="btn sm ghost" data-cl="logout" title="${esc(CLOUD.me.user.email)}">Sign out</button>`;
+  const u = CLOUD.me.user, ini = (u.name || u.email).split(/[\s@.]+/).filter(Boolean).slice(0, 2).map(x => x[0].toUpperCase()).join('');
+  const save = CLOUD.project && inProject() ? `<button class="btn sm${isDirty() ? ' pri' : ''}" data-cl="save" title="Ctrl+S">${isDirty() ? 'Save' : `Saved · v${CLOUD.version}`}</button>` : '';
+  return `${save}<details class="acct"><summary aria-label="Account menu"><span class="av" style="--avc:#4338ca">${esc(ini)}</span></summary><div class="menu" role="menu">
+   <div class="mh"><b>${esc(u.name || u.email)}</b><small>${esc(u.email)}</small></div>
+   <div class="ms">Organizations</div>${CLOUD.me.orgs.map(o => `<button role="menuitem" data-cl="org" data-id="${o.id}"${o.id === CLOUD.org?.id ? ' aria-current="true"' : ''}>${esc(o.name)}<small>${esc(o.role)}</small></button>`).join('')}
+   <button role="menuitem" data-cl="org-new">+ New organization</button><hr>
+   <button role="menuitem" data-page="team">Team</button><button role="menuitem" data-page="billing">Plan &amp; billing</button><button role="menuitem" data-page="catalog">Service catalog</button><button role="menuitem" data-page="modules">Modules</button><hr>
+   <button role="menuitem" data-cl="logout">Sign out</button></div></details>`;
 }
 
 document.addEventListener('click', async e => {
@@ -277,8 +295,16 @@ document.addEventListener('click', async e => {
   e.preventDefault(); e.stopPropagation();
   if (a === 'auth-mode') { const f = $('auth'); const up = f.dataset.mode !== 'signup'; f.dataset.mode = up ? 'signup' : 'login'; $('a-namef').hidden = !up; $('authh').textContent = up ? 'Create your Bunyaad account' : 'Sign in to Bunyaad'; $('a-go').textContent = up ? 'Create account' : 'Sign in'; b.textContent = up ? 'I already have an account' : 'Create an account'; $('a-pw').autocomplete = up ? 'new-password' : 'current-password'; }
   else if (a === 'auth-magic') { const em = $('a-email').value; if (!em) return toast('Type your email first'); await act(() => api('POST', '/api/auth/magic', { email: em }), 'Check your inbox for a sign-in link'); }
+  else if (a === 'org' || a === 'org-new') {
+    document.querySelector('details.acct')?.removeAttribute('open');
+    if (a === 'org-new') { const name = prompt('Name of the new organization'); if (!name) return; const r = await act(() => api('POST', '/api/orgs', { name }), 'Organization created'); if (!r) return; CLOUD.me = r; CLOUD.org = r.orgs.find(o => o.id === r.id); }
+    else CLOUD.org = CLOUD.me.orgs.find(o => o.id === id);
+    CLOUD.project = null; try { sessionStorage.removeItem('bny_project'); } catch {}
+    await loadOrg(); S.page = 'projects'; render();
+  }
   else if (a === 'logout') { await api('POST', '/api/auth/logout'); try { sessionStorage.clear(); } catch {} location.reload(); }
   else if (a === 'open') openProject(id);
+  else if (a === 'new-project') newProjectDialog({ tpl: b.dataset.tpl, imp: b.dataset.imp });
   else if (a === 'save') saveProject();
   else if (a === 'pr') { if (isDirty() && !(await saveProject())) return; const r = await act(() => api('POST', projUrl('/pull-requests'), { checks: { high: sevCount('high'), medium: sevCount('med'), low: sevCount('low') } }), 'Pull request opened'); if (r) { CLOUD.prUrl = r.url; render(); } }
   else if (a === 'run') { if (isDirty() && !(await saveProject())) return; const r = await act(() => api('POST', projUrl('/runs'), { environment: b.dataset.env, kind: b.dataset.kind }), b.dataset.kind === 'plan' ? 'Plan queued' : 'Apply requested'); if (r) { await loadRuns(); watchRun(r.run.id); } }
@@ -300,12 +326,7 @@ document.addEventListener('click', async e => {
 
 document.addEventListener('change', async e => {
   const t = e.target;
-  if (t.id === 'cl-org') {
-    if (t.value === '__new') { const name = prompt('Name of the new organization'); if (!name) return render(); const r = await act(() => api('POST', '/api/orgs', { name }), 'Organization created'); if (r) { CLOUD.me = r; CLOUD.org = r.orgs.find(o => o.id === r.id); } }
-    else CLOUD.org = CLOUD.me.orgs.find(o => o.id === t.value);
-    CLOUD.project = null; try { sessionStorage.removeItem('bny_project'); } catch {}
-    await loadOrg(); S.page = 'projects'; render();
-  } else if (t.dataset.clRole) {
+  if (t.dataset.clRole) {
     if (await act(() => api('PATCH', orgUrl(`/members/${t.dataset.clRole}`), { role: t.value }), 'Role changed')) { CLOUD.team = null; render(); }
   }
 });

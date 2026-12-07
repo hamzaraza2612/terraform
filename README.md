@@ -63,7 +63,7 @@ Expected AWS cost before customers: roughly $150 to $250 per month (2 small API 
 
 ```bash
 cd apps/api && npm install && node --import tsx --test --test-concurrency=1 test/*.test.ts   # 14 tests, real Postgres + OpenTofu
-python3 tests/e2e_cloud.py      # browser: sign-up to deploy, 19 checks
+python3 tests/e2e_cloud.py      # browser: every page and flow of the SaaS, 51 checks
 python3 tests/test_pricing.py   # price sync parsers
 python3 tests/qa5.py            # designer: every service, connection and check on all 5 clouds
 ```

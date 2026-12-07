@@ -1,4 +1,13 @@
 from pathlib import Path
+
+def _go(pg, p):
+    loc = pg.locator(f'[data-page={p}]:visible')
+    if loc.count(): loc.first.click()
+    else: pg.evaluate(f"()=>{{BNY.S.page='{p}';BNY.render()}}")
+def _cloud(pg, c):
+    pg.evaluate("c=>BNY.convert(c)", c)
+def _env(pg, e):
+    pg.select_option('#envsel', e)
 APP=(Path(__file__).resolve().parent.parent/'index.html').as_uri()
 from playwright.sync_api import sync_playwright
 fails=[]
@@ -12,7 +21,7 @@ with sync_playwright() as p:
     errs=[];pg.on('pageerror',lambda e:errs.append(str(e)))
     pg.route('**/*fonts*',lambda r:r.abort())
     pg.goto(APP);pg.wait_for_timeout(400)
-    pg.click('[data-page=design]');pg.wait_for_timeout(300)
+    _go(pg,'design');pg.wait_for_timeout(300)
     # add a second server with nothing selected
     pg.click('#desel') if pg.query_selector('#desel') else None
     pg.keyboard.press('Control+k');pg.keyboard.type('ec2 instance');pg.keyboard.press('Enter');pg.wait_for_timeout(150)
@@ -45,32 +54,32 @@ with sync_playwright() as p:
     blk=[s for s in main_tf(pg).split('resource "aws_eip"')[1:] if 'nat' not in s.split('\n')[0]][0].split('\nresource')[0];chk('aws_instance.web.id' in blk,'drag connect eip->web')
     # second eip on web -> policy warning
     node(pg,'web').first.click();pg.keyboard.press('Control+k');pg.keyboard.type('elastic ip');pg.keyboard.press('Enter');pg.wait_for_timeout(150)
-    pg.click('[data-page=security]');chk('only one can be attached' in pg.inner_text('main'),'double eip policy')
-    pg.click('[data-page=design]');pg.wait_for_timeout(200)
+    _go(pg,'security');chk('only one can be attached' in pg.inner_text('main'),'double eip policy')
+    _go(pg,'design');pg.wait_for_timeout(200)
     pg.screenshot(path='c_aws.png')
     # NAT's own EIP must not attach to a server
     pg.keyboard.press('Control+k');pg.keyboard.type('nat gateway');pg.keyboard.press('Enter');pg.wait_for_timeout(150)
     m=main_tf(pg);nat_eip=[s for s in m.split('resource "aws_eip"')[1:] if 'nat' in s.split('\n')[0]]
     chk(nat_eip and 'aws_instance' not in nat_eip[0].split('\nresource')[0],'nat eip unattached')
     # Azure: public IP attach via NIC reverse
-    pg.click('[data-c=azure]');pg.wait_for_timeout(200)
+    _cloud(pg,'azure');pg.wait_for_timeout(200)
     pg.locator('.node',has_text='Linux VM').first.click()
     pg.keyboard.press('Control+k');pg.keyboard.type('public ip');pg.keyboard.press('Enter');pg.wait_for_timeout(150)
     m=main_tf(pg);chk('public_ip_address_id' in m,'azure public ip attached through NIC')
     # GCP
-    pg.click('[data-c=gcp]');pg.wait_for_timeout(200)
+    _cloud(pg,'gcp');pg.wait_for_timeout(200)
     pg.locator('.node',has_text='Compute Engine VM').first.click()
     pg.keyboard.press('Control+k');pg.keyboard.type('static external');pg.keyboard.press('Enter');pg.wait_for_timeout(150)
     m=main_tf(pg);chk('nat_ip = google_compute_address' in m.replace('  ',' ') or 'google_compute_address.' in m and 'access_config' in m,'gcp nat ip')
     pg.screenshot(path='c_gcp.png')
     # DO
-    pg.click('[data-c=do]');pg.wait_for_timeout(200)
+    _cloud(pg,'do');pg.wait_for_timeout(200)
     pg.locator('.node',has_text='Droplet').first.click()
     pg.keyboard.press('Control+k');pg.keyboard.type('reserved ip');pg.keyboard.press('Enter');pg.wait_for_timeout(150)
     m=main_tf(pg);chk('droplet_id = digitalocean_droplet' in m.replace('  ',' '),'do reserved ip')
     # viewer cannot link
     pg.select_option('#role','Viewer');n0=main_tf(pg)
-    pg.click('[data-page=design]');pg.wait_for_timeout(200)
+    _go(pg,'design');pg.wait_for_timeout(200)
     chk(not errs,'errors %s'%errs[:2])
     print('FAILS',fails)
     b.close()

@@ -25,10 +25,10 @@ export default async function routes(app: FastifyInstance) {
   app.post('/api/orgs/:orgId/projects/:projectId/runs', async (req) => {
     const o = await requireOrg(req, 'developer');
     const id = projectParam(req);
-    const b = z.object({ environment: z.string().max(40), kind: z.enum(['plan', 'apply', 'destroy']), version: z.number().int().positive().optional() }).parse(req.body);
+    const b = z.object({ environment: z.string().max(40), kind: z.enum(['plan', 'apply', 'destroy', 'drift']), version: z.number().int().positive().optional() }).parse(req.body);
     return withOrg(o.id, async tx => {
       const plan = planOf((await tx.query('SELECT plan FROM orgs')).rows[0].plan);
-      if (b.kind !== 'plan' && !has(plan.id, 'apply')) throw new LimitError('feature', `Apply needs the Team plan or higher`);
+      if (!['plan', 'drift'].includes(b.kind) && !has(plan.id, 'apply')) throw new LimitError('feature', `Apply needs the Team plan or higher`);
       const used = await usageThisMonth(tx, 'runs');
       if (used >= plan.runsPerMonth && plan.overageUsdPerRun === null)
         throw new LimitError('run_limit', `You used all ${plan.runsPerMonth} runs in the ${plan.name} plan this month`);
@@ -39,8 +39,8 @@ export default async function routes(app: FastifyInstance) {
         b.version ? [id, b.version] : [id])).rows[0];
       if (!v) throw new HttpError(400, 'no_version', 'Save the design first');
       const active = (await tx.query(`SELECT 1 FROM runs WHERE environment_id = $1 AND kind <> 'plan' AND status IN ('queued','running','needs_approval')`, [env.id])).rows[0];
-      if (active && b.kind !== 'plan') throw new HttpError(409, 'busy', 'Another apply is waiting or running on this environment');
-      const needsApproval = b.kind !== 'plan' && env.requires_approval;
+      if (active && !['plan', 'drift'].includes(b.kind)) throw new HttpError(409, 'busy', 'Another apply is waiting or running on this environment');
+      const needsApproval = !['plan', 'drift'].includes(b.kind) && env.requires_approval;
       const run = (await tx.query(`INSERT INTO runs (org_id, project_id, environment_id, version_id, kind, status, requested_by, agent_pool_id)
         VALUES (app_org(), $1, $2, $3, $4, $5, $6, $7) RETURNING id, kind, status, created_at`,
         [id, env.id, v.id, b.kind, needsApproval ? 'needs_approval' : 'queued', req.principal!.userId, env.agent_pool_id])).rows[0];

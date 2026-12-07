@@ -1,6 +1,15 @@
 import json, subprocess, time, shutil, tempfile, os
 from pathlib import Path
 from playwright.sync_api import sync_playwright
+
+def _go(pg, p):
+    loc = pg.locator(f'[data-page={p}]:visible')
+    if loc.count(): loc.first.click()
+    else: pg.evaluate(f"()=>{{BNY.S.page='{p}';BNY.render()}}")
+def _cloud(pg, c):
+    pg.evaluate("c=>BNY.convert(c)", c)
+def _env(pg, e):
+    pg.select_option('#envsel', e)
 repo=Path(__file__).resolve().parent.parent; d=Path(tempfile.mkdtemp())
 shutil.copy(repo/'index.html', d/'index.html'); (d/'data').mkdir()
 live={"version":1,"generated_at":"2026-12-06T16:00:00+00:00","clouds":{"aws":{"source":"AWS Price List Query API","regions":{"us-east-1":{"priced":2,"missed":["aws_lb|_: no SKU matched"],"fetched_at":"2026-12-06T16:00:00+00:00"}},"error":None},"gcp":{"source":"Google Cloud Billing Catalog API","regions":{},"error":"set GCP_API_KEY"}},
@@ -24,10 +33,10 @@ try:
     # switch region not synced
     pg.evaluate("BNY.S.region.aws='eu-west-1';BNY.render()");t=pg.inner_text('#psrc');ok('unsynced region warned','eu-west-1 is not synced' in t,t)
     # gcp: error shown, bundled prices restored
-    pg.evaluate("BNY.S.region.aws='us-east-1';BNY.render()");pg.click('[data-c=gcp]');pg.wait_for_timeout(300);t=pg.inner_text('#psrc');ok('gcp error explained','GCP_API_KEY' in t,t)
+    pg.evaluate("BNY.S.region.aws='us-east-1';BNY.render()");_cloud(pg,'gcp');pg.wait_for_timeout(300);t=pg.inner_text('#psrc');ok('gcp error explained','GCP_API_KEY' in t,t)
     ok('aws prices reset after leaving aws',pg.evaluate("BNY.PRICE.aws_instance.m['t3.medium']")==30.4)
     pg.screenshot(path='/tmp/cost_gcp.png')
-    pg.click('[data-c=aws]');pg.wait_for_timeout(200);pg.screenshot(path='/tmp/cost_live.png',full_page=False)
+    _cloud(pg,'aws');pg.wait_for_timeout(200);pg.screenshot(path='/tmp/cost_live.png',full_page=False)
     ok('no page errors',not errs,errs)
     # offline: no prices.json
     (d/'data'/'prices.json').unlink();pg2=b.new_page();e2=[];pg2.on('pageerror',lambda e:e2.append(str(e)))

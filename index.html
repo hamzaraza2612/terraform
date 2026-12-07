@@ -287,6 +287,105 @@ pre.mini{margin:0;font:12px/1.6 "Geist Mono",monospace;white-space:pre;overflow:
 .toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%) translateY(16px);opacity:0;background:var(--ink);color:var(--bg);padding:9px 14px;border-radius:9px;font-size:13px;max-width:min(560px,92vw);transition:.22s;z-index:40;pointer-events:none}
 .toast.on{opacity:1;transform:translateX(-50%)}
 @media(max-width:900px){body{display:block;overflow:auto;height:auto}.nav{flex-direction:row;overflow-x:auto;padding:8px;gap:4px;border-right:0;border-bottom:1px solid var(--line);position:sticky;top:0;z-index:10}.logo{padding:4px 8px}.navsep,.navfoot{display:none}.navb,.logo{width:auto;white-space:nowrap;flex:none}.top .seg{flex-wrap:wrap}.top{flex-wrap:wrap;padding:10px 14px;height:auto}main{overflow:visible}.design{display:block;height:auto}.left{height:360px;border-right:0;border-bottom:1px solid var(--line)}.center{height:auto;grid-template-rows:480px auto}.drawer{height:340px}.design .right,.design.withsel .right{display:flex;position:static;width:auto;border:0;border-top:1px solid var(--line);border-radius:0;box-shadow:none;max-height:none}.stats{display:none}}
+
+/* ---- app shell v2: top bar, project tabs, account-level side menu ---- */
+body{grid-template-rows:56px 0 minmax(0,1fr)}body.inproj{grid-template-rows:56px 44px minmax(0,1fr)}
+.nav{grid-row:1/4;min-height:0}.ptabs{height:44px;box-sizing:border-box}
+.top,.ptabs,#main{grid-column:-2/-1}.top{grid-row:1}.ptabs{grid-row:2}#main{grid-row:3}
+body.inproj{grid-template-columns:minmax(0,1fr)}body.inproj .nav{display:none}
+.top{gap:10px}
+.tb-logo{display:flex;align-items:center;gap:8px;border:0;background:none;font:700 15.5px Geist,system-ui,sans-serif;color:var(--ink);padding:6px 6px;border-radius:8px;cursor:pointer}
+body:not(.inproj) .tb-logo{display:none}
+.tb-logo:hover,.tb-link:hover,.tb-proj:hover{background:var(--soft)}
+.tb-crumb{display:flex;align-items:center;gap:4px;min-width:0;white-space:nowrap}
+body:not(.inproj) .tb-crumb>.sep:first-child{display:none}
+.tb-crumb .sep{color:var(--line);font-size:18px;padding:0 2px}
+.tb-link,.tb-proj{border:0;background:none;font:500 14px Geist,system-ui,sans-serif;color:var(--mute);padding:6px 8px;border-radius:8px;cursor:pointer;display:inline-flex;align-items:center;gap:7px}
+.tb-proj{color:var(--ink);font-weight:600}.tb-cl{font-weight:500;color:var(--mute);font-size:12.5px}
+.tb-here{font-weight:600;padding:6px 8px}
+.cdot{display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--cd);flex:none}
+.edot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--mute);flex:none}.e-dev{background:#2E90FA}.e-staging{background:#F79009}.e-prod{background:#D92D20}
+.tb-env{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);border-radius:8px;padding:0 4px 0 9px;background:var(--bg)}
+.tb-env select{border:0;background:none;font:600 13px Geist,system-ui,sans-serif;color:var(--ink);padding:6px 4px;cursor:pointer}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+.tb-search{display:inline-flex;align-items:center;gap:8px;min-width:210px;border:1px solid var(--line);background:var(--soft);color:var(--mute);border-radius:8px;padding:6px 8px 6px 10px;font:13px Geist,system-ui,sans-serif;cursor:pointer}
+.tb-search kbd{margin-left:auto}
+kbd{font:11px "Geist Mono",monospace;border:1px solid var(--line);border-bottom-width:2px;border-radius:4px;padding:0 4px;background:var(--bg);color:var(--mute)}
+.tb-ic{width:32px;height:32px;border-radius:50%;border:1px solid var(--line);background:var(--bg);color:var(--ink);font:600 14px Geist,system-ui,sans-serif;cursor:pointer;flex:none}
+.ptabs{display:flex;gap:2px;padding:0 14px;background:var(--bg);border-bottom:1px solid var(--line);overflow-x:auto;scrollbar-width:none}
+.ptabs button{border:0;background:none;font:500 13.5px Geist,system-ui,sans-serif;color:var(--mute);padding:11px 11px 9px;border-bottom:2px solid transparent;display:inline-flex;align-items:center;gap:6px;cursor:pointer;white-space:nowrap}
+.ptabs button:hover{color:var(--ink)}.ptabs button[aria-current="page"]{color:var(--ink);font-weight:600;border-bottom-color:var(--acc)}
+.ptabs .pill{font-size:11px;padding:0 6px}
+/* account menu */
+.acct{position:relative}.acct summary{list-style:none;cursor:pointer;border-radius:50%}.acct summary::-webkit-details-marker{display:none}
+.acct .av{width:32px;height:32px}
+.acct .menu{position:absolute;right:0;top:40px;min-width:250px;background:var(--bg);border:1px solid var(--line);border-radius:12px;box-shadow:0 12px 40px rgba(0,0,0,.14);padding:6px;z-index:40}
+.acct .menu button{display:flex;justify-content:space-between;align-items:center;width:100%;border:0;background:none;text-align:left;font:14px Geist,system-ui,sans-serif;color:var(--ink);padding:8px 10px;border-radius:8px;cursor:pointer}
+.acct .menu button:hover{background:var(--soft)}.acct .menu button[aria-current]{font-weight:600}.acct .menu small{color:var(--mute);font-size:12px}
+.acct .mh{padding:8px 10px}.acct .mh b,.acct .mh small{display:block}.acct .ms{font-size:11.5px;font-weight:600;color:var(--mute);padding:8px 10px 2px;text-transform:uppercase;letter-spacing:.05em}
+.acct hr{border:0;border-top:1px solid var(--line);margin:6px 0}
+/* designer: no side panel until a resource is selected */
+.design:not(.withsel){grid-template-columns:272px minmax(0,1fr)}.design:not(.withsel) .right{display:none}
+.helppop{position:fixed;right:16px;top:64px;width:340px;background:var(--bg);border:1px solid var(--line);border-radius:14px;box-shadow:0 16px 48px rgba(0,0,0,.18);padding:16px;z-index:60;font-size:13.5px}
+.helppop .hp-hd{display:flex;align-items:center;justify-content:space-between;margin-bottom:6px}.helppop .hp-hd .tb-ic{width:26px;height:26px}
+.helppop ol{margin:6px 0 10px;padding-left:20px}.helppop li{margin:5px 0}.helppop p{margin:0 0 12px;font-size:12.5px}
+/* cloud convert */
+.cv-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.cv-tile{display:flex;flex-direction:column;align-items:flex-start;gap:4px;text-align:left;border:1px solid var(--line);border-radius:12px;background:var(--bg);padding:14px;cursor:pointer;font:inherit;color:inherit}
+.cv-tile:hover{border-color:var(--acc);background:var(--accs)}.cv-tile b{display:flex;align-items:center;gap:8px}.cv-tile small{color:var(--mute)}
+.cv-tile .cdot{position:relative;top:-1px}
+/* code page */
+.codepg{display:grid;grid-template-columns:250px minmax(0,1fr);height:100%;min-height:0}
+.cp-files{border-right:1px solid var(--line);background:var(--bg);padding:12px 8px;overflow:auto;display:flex;flex-direction:column;gap:2px}
+.cp-h{font-size:11.5px;font-weight:600;color:var(--mute);text-transform:uppercase;letter-spacing:.05em;padding:4px 10px 8px}
+.cp-f{display:flex;justify-content:space-between;border:0;background:none;padding:7px 10px;border-radius:7px;cursor:pointer;color:var(--ink);font-size:13px;text-align:left}
+.cp-f:hover{background:var(--soft)}.cp-f[aria-current]{background:var(--accs);color:var(--acc);font-weight:600}.cp-f small{color:var(--mute)}
+.cp-note{margin-top:auto;font-size:12px;color:var(--mute);padding:12px 10px 4px}
+.cp-main{display:flex;flex-direction:column;min-width:0;min-height:0}
+.cp-bar{display:flex;align-items:center;gap:8px;padding:10px 14px;border-bottom:1px solid var(--line);background:var(--bg);flex-wrap:wrap}
+.cp-code{flex:1;margin:0;overflow:auto;border-radius:0}
+/* dashboard */
+.dash .dh{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;flex-wrap:wrap;margin-bottom:18px}
+.dash .dh h1{font-size:26px;letter-spacing:-.02em;margin:2px 0 0}.dh-meta{display:flex;align-items:center;gap:7px;color:var(--mute);font-size:13px}
+.dash .acts{display:flex;gap:8px;flex-wrap:wrap}
+.dash-empty{padding:22px;margin-bottom:14px}.dash-empty h2{margin:0 0 4px;font-size:17px}
+.dgrid{display:grid;grid-template-columns:1.25fr 1fr 1fr 1fr;gap:14px;margin-bottom:14px}
+.dgrid2{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:14px;margin-bottom:14px}
+.dk{padding:16px 18px;text-align:left;font:inherit;color:inherit;cursor:pointer;display:block}
+button.card:hover{border-color:color-mix(in srgb,var(--acc) 45%,var(--line))}
+.dk-l{font-size:13px;color:var(--mute);font-weight:500}.dk-v{font-size:28px;font-weight:700;letter-spacing:-.02em;margin:4px 0;font-variant-numeric:tabular-nums}
+.dk-s{font-size:12.5px;color:var(--mute)}.sevs{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}
+.health{display:flex;align-items:center;gap:16px;cursor:default}
+.ring{position:relative;width:88px;height:88px;flex:none}.ring-v{position:absolute;inset:0;display:flex;align-items:baseline;justify-content:center;padding-top:28px}.ring-v b{font-size:22px}.ring-v small{color:var(--mute);font-size:11px}
+.bar{height:6px;border-radius:3px;background:var(--soft2);margin:8px 0 6px;overflow:hidden}.bar i{display:block;height:100%;border-radius:3px}
+.fix{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:12px;align-items:center;padding:10px 0;border-top:1px solid var(--line)}
+.fix:first-child{border-top:0;padding-top:2px}.fix b{font-weight:500;display:block}.fix small{color:var(--mute);font-size:12px}
+.mini{padding:0;text-align:left;font:inherit;color:inherit;cursor:pointer;display:flex;flex-direction:column}
+.mini .bd{flex:1;display:flex;align-items:center;justify-content:center;min-height:210px;background:radial-gradient(var(--line) 1px,transparent 1px) 0 0/16px 16px;border-radius:0 0 12px 12px}
+.mm{width:100%;height:230px}
+.cb{display:grid;grid-template-columns:130px minmax(0,1fr) 80px;gap:10px;align-items:center;padding:6px 0;font-size:13px}
+.cb-t{height:10px;border-radius:5px;background:var(--soft)}.cb-t i{display:block;height:100%;border-radius:5px;background:var(--acc)}.cb b{text-align:right;font-variant-numeric:tabular-nums}
+.envrow{display:flex;align-items:center;gap:10px;padding:8px 0;border-top:1px solid var(--line);font-size:13.5px}.envrow:first-child{border-top:0}
+.dash h3.sub{font-size:12px;color:var(--mute);text-transform:uppercase;letter-spacing:.05em;margin:14px 0 4px}
+.nodemo{grid-template-columns:minmax(0,1fr)!important}.nodemo>.card:first-child{display:none}
+/* projects home */
+.pgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(290px,1fr));gap:14px}
+.pcard{display:flex;flex-direction:column;gap:10px;padding:16px;text-align:left;font:inherit;color:inherit;cursor:pointer}
+.pc-top{display:flex;align-items:center;gap:7px;font-size:12.5px;color:var(--mute)}.pc-name{font-size:17px;letter-spacing:-.01em}
+.pc-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;padding:10px 0;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+.pc-stats small{display:block;color:var(--mute);font-size:11.5px}.pc-stats b{font-size:13.5px;font-variant-numeric:tabular-nums}
+.pc-foot{font-size:12.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pnew{align-items:center;justify-content:center;border-style:dashed;box-shadow:none;min-height:170px;color:var(--mute)}.pnew b{color:var(--acc)}
+.hero{padding:28px}.hero h2{margin:0 0 6px;font-size:20px}.hero-opts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-top:18px}
+.hero-opts .card{padding:16px;text-align:left;font:inherit;color:inherit;cursor:pointer;display:flex;flex-direction:column;gap:4px}.hero-opts small{color:var(--mute)}
+.np-clouds{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.np-c input{position:absolute;opacity:0}.np-c span{display:flex;align-items:center;gap:8px;border:1px solid var(--line);border-radius:10px;padding:10px 12px;cursor:pointer}
+.np-c span small{margin-left:auto;color:var(--mute);font-size:12px}.np-c input:checked+span{border-color:var(--acc);background:var(--accs);box-shadow:0 0 0 1px var(--acc)}
+.np-c input:focus-visible+span{outline:2px solid var(--acc);outline-offset:2px}.lbl{display:block;font-weight:500;font-size:13px;margin-bottom:6px}
+@media(max-width:1200px){.dgrid{grid-template-columns:repeat(2,minmax(0,1fr))}.dgrid2{grid-template-columns:minmax(0,1fr)}.tb-search span,.tb-search kbd{display:none}.tb-search{min-width:0}.tb-cl{display:none}}
+@media(max-width:900px){.ptabs{position:sticky;top:0;z-index:9}.codepg{grid-template-columns:minmax(0,1fr)}.cp-files{flex-direction:row;overflow-x:auto;border-right:0;border-bottom:1px solid var(--line)}.cp-note{display:none}.hero-opts,.cv-grid,.np-clouds{grid-template-columns:minmax(0,1fr)}.design:not(.withsel){grid-template-columns:minmax(0,1fr)}}
+@media(max-width:620px){.dgrid{grid-template-columns:minmax(0,1fr)}.tb-env{display:none}.tb-crumb .sep:nth-of-type(3){display:none}.helppop{left:12px;right:12px;width:auto}}
+
 </style>
 <div class="modal" id="cmd" hidden><div class="cmdbox" role="dialog" aria-label="Add a service"><input id="cmdq" placeholder="Search services: lambda, redis, kubernetes, dns…" autocomplete="off"><div class="cmdl" id="cmdl" role="listbox"></div><div class="cmdf"><span>↑ ↓ move · Enter add · Esc close</span><span id="cmdc"></span></div></div></div>
 <div class="modal" id="dlg" hidden><div class="mbox" role="dialog" aria-labelledby="dlgt"><div class="mh"><h2 id="dlgt"></h2><button class="btn ghost" data-close aria-label="Close">✕</button></div><div id="dlgb"></div></div></div>
@@ -622,7 +721,7 @@ const FW=[
  {name:'PCI DSS',c:[['Network security controls','Network exposure'],['Protect stored data','Encryption'],['Secure configurations','Hardening'],['Restrict access','Public access'],['Log and monitor','@log']]},
  {name:'GDPR data residency',c:[['Data location','Data residency'],['Security of processing','Encryption','Public access'],['Records of processing','Tagging']]}
 ];
-const S={page:'overview',cloud:'aws',env:'prod',engine:'opentofu',role:'Admin',nodes:[],sel:null,file:'main.tf',learn:false,seq:1,hist:[],z:1,itab:'set',ltab:'svc',open:{},drawer:true,
+const S={page:'overview',cloud:'aws',env:'prod',engine:'terraform',role:'Admin',nodes:[],sel:null,file:'main.tf',learn:false,seq:1,hist:[],z:1,itab:'set',ltab:'svc',open:{},drawer:true,
  proj:{name:'acme-shop',owner:'platform-team',cc:'cc-1042',budget:300,rightsize:true,block:true,approvals:1,geo:'any',maxcost:150},rules:Object.fromEntries(RULES.map(r=>[r[0],true])),region:Object.fromEntries(Object.entries(CL).map(([k,v])=>[k,v.def])),
  usage:{req:5,egress:300,stor:200,logs:20},deployed:null,scan:null,draft:null,prs:[],prSeq:13,activity:[],modules:[],integ:{github:true,gitlab:false,slack:true,jira:false},savings:{},sevf:'all'};
 let POL=[],added=0;
@@ -853,43 +952,11 @@ function costChart(el,data,est,budget){const draw=()=>{const W=el.clientWidth,H=
  draw();const ro=new ResizeObserver(draw);ro.observe(el);OBS.push(ro)}
 let OBS=[];
 // ---------- shell ----------
-const NAV=[['overview','Overview','home'],['design','Design','design'],['changes','Changes','changes'],['security','Security','sec'],['cost','Cost','cost'],['drift','Drift & import','drift'],['modules','Modules','mods'],['catalog','Catalog','book'],['activity','Activity','act'],['settings','Settings','set']];
-function renderNav(){const D=planDiff(),h=sevCount('high');const badge={changes:nChanges(D)?`<span class="pill a">${nChanges(D)}</span>`:'',security:POL.length?`<span class="pill ${h?'h':'m'}">${POL.length}</span>`:'',drift:S.scan&&(S.scan.drift.some(d=>!d.done)||S.scan.unmanaged.some(u=>!u.done))?`<span class="pill m">${S.scan.drift.filter(d=>!d.done).length+S.scan.unmanaged.filter(u=>!u.done).length}</span>`:''};
- $('nav').innerHTML=`<div class="logo"><svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="15" width="20" height="6" rx="1.6" fill="currentColor"/><rect x="5" y="8.5" width="14" height="5" rx="1.4" fill="currentColor" opacity=".55"/><rect x="8" y="2.5" width="8" height="4.5" rx="1.2" fill="var(--acc)"/></svg>Bunyaad</div>`+NAV.map(([k,l,i],idx)=>`${idx===2||idx===8?'<div class="navsep"></div>':''}<button class="navb" data-page="${k}"${S.page===k?' aria-current="page"':''}>${ico(i,UI)}${l}${badge[k]||''}</button>`).join('')+`<div class="navfoot">${CLOUD.on&&CLOUD.org?`${esc(CLOUD.org.name)} · ${esc(CLOUD.info?.plan?.name||'')} plan`:'Demo · sample data where marked'}</div>`}
-function renderTopbar(){const me=TEAM[0];$('top').innerHTML=`<div class="crumb">${esc(S.proj.name)} <span>/</span> <span>${NAV.find(x=>x[0]===S.page)[1]}</span></div><div class="seg" role="group" aria-label="Environment">${['dev','staging','prod'].map(e=>`<button data-env="${e}" aria-pressed="${e===S.env}">${e[0].toUpperCase()+e.slice(1)}</button>`).join('')}</div><div class="grow"></div><div class="seg" role="group" aria-label="Cloud provider">${Object.entries(CL).map(([k,v])=>`<button data-c="${k}" aria-pressed="${k===S.cloud}" style="--cd:${v.dot}" title="${CAT[k].length} services"><i></i>${v.label}</button>`).join('')}</div>${CLOUD.on?cloudTop():`<div class="who"><span class="av" style="--avc:${me.c}">${me.init}</span><select id="role" aria-label="Your role">${['Admin','Developer','Viewer'].map(r=>`<option${r===S.role?' selected':''}>${r}</option>`).join('')}</select></div>`}`}
 function pageHead(t,p,acts=''){return `<div class="ph"><div><h1>${t}</h1><p>${p}</p></div><div class="acts">${acts}</div></div>`}
-let BUSY=false,QUEUED=false;function render(){if(BUSY){QUEUED=true;return}BUSY=true;try{applyPrices();POL=policies();OBS.forEach(o=>o.disconnect());OBS=[];renderNav();renderTopbar();const f={catalog:pCatalog,overview:pOverview,design:pDesign,changes:pChanges,security:pSecurity,cost:pCost,drift:pDrift,modules:pModules,activity:pActivity,settings:pSettings}[S.page]||CPAGES[S.page];(f||pOverview)()}finally{BUSY=false}if(QUEUED){QUEUED=false;setTimeout(render,0)}}
+let BUSY=false,QUEUED=false;function render(){if(BUSY){QUEUED=true;return}BUSY=true;try{applyPrices();POL=policies();OBS.forEach(o=>o.disconnect());OBS=[];renderNav();renderTopbar();const f={catalog:pCatalog,overview:pOverview,design:pDesign,changes:pChanges,security:pSecurity,cost:pCost,drift:pDrift,modules:pModules,activity:pActivity,settings:pSettings}[S.page]||CPAGES[S.page];(f||pOverview)();syncRoute();if(S.page==='design')maybeHelp()}finally{BUSY=false}if(QUEUED){QUEUED=false;setTimeout(render,0)}}
 function refresh(){if(BUSY){QUEUED=true;return}if(S.page==='design'){POL=policies();renderNav();renderBoard();renderDrawer();renderStats()}else render()}
 // ---------- overview ----------
-function pOverview(){const D=planDiff(),nc=nChanges(D),h=sevCount('high');const t=total(S.env),B=S.proj.budget;const data=dailySeries();const actual=data.reduce((s,d)=>s+d.v,0);const est=deployedTotal()||total('prod');const varPct=(actual-est)/est*100;
- const sv=savingsList();const svT=sv.reduce((s,x)=>s+x.save,0);const open=S.prs.filter(p=>p.status==='open');
- const steps=[['Design your infrastructure',`${S.nodes.length} resources on ${CL[S.cloud].label}`,S.nodes.length>0,'design'],['Fix high-severity issues',h?`${h} still open`:'No high issues',h===0&&S.nodes.length>0,'security'],['Open a change request',open.length?`#${open[0].id} is open`:nc?`${nc} changes ready`:'No pending changes',open.length>0||(!nc&&S.prs.some(p=>p.status==='merged'&&p.mine)),'changes'],['Merge and deploy',S.prs.some(p=>p.mine&&p.status==='merged')?'Deployed':'Waiting for approval',S.prs.some(p=>p.mine&&p.status==='merged'),'changes']];
- const acts=[];for(const p of POL.filter(p=>p.sev==='high').slice(0,2))acts.push(['h','sec',p.text,`${p.area} · high severity`,'Fix','fixpol:'+POL.indexOf(p)]);
- for(const s of sv.slice(0,2))acts.push(['g','cost',s.title,`Save ${money(s.save)}/mo · ${s.why}`,'Review','go:cost']);
- if(open.length)acts.push(['a','changes',`Change request #${open[0].id} needs approval`,`${open[0].title} · by ${open[0].author}`,'Open','go:changes']);else if(nc)acts.push(['a','changes',`${nc} changes not yet deployed`,'Open a change request so a teammate can review them','Review','go:changes']);
- if(!S.scan)acts.push(['m','drift','Drift has not been checked recently','Scan the live account for manual changes and unmanaged resources','Scan','go:drift']);else{const dd=S.scan.drift.filter(d=>!d.done).length;if(dd)acts.push(['m','drift',`${dd} settings drifted from code`,'Someone changed the live account by hand','Resolve','go:drift'])}
- const byCat={};for(const n of S.nodes){const c=E(n).cat;byCat[c]=(byCat[c]||0)+price(n)}const u=usageCost(S.env).reduce((s,x)=>s+x[2],0);const cats=Object.entries(byCat).filter(x=>x[1]>0).sort((a,b)=>b[1]-a[1]);if(u>0)cats.push(['usage',u]);const cmx=Math.max(1,...cats.map(x=>x[1]));
- const areas={};for(const p of POL){(areas[p.area]=areas[p.area]||{high:0,med:0,low:0})[p.sev]++}const amx=Math.max(1,...Object.values(areas).map(a=>a.high+a.med+a.low));
- const codified=S.scan?Math.round(S.nodes.length/(S.nodes.length+S.scan.unmanaged.filter(x=>!x.done).length)*100):null;
- $('main').innerHTML=`<div class="page">${pageHead(`${esc(S.proj.name)} overview`,`Everything about this project at a glance: what it costs, how safe it is, and what needs your attention. Showing <b>${S.env}</b> on <b>${CL[S.cloud].label}</b>.`,`<button class="btn" data-go="design">Open designer</button><button class="btn pri" data-go="changes">Review changes</button>`)}
- <div class="card" style="margin-bottom:14px"><div class="hd"><div><h2>Getting to production</h2><small>Four steps from idea to a reviewed, deployed change.</small></div><span class="pill ${steps.every(s=>s[2])?'g':''}">${steps.filter(s=>s[2]).length} of 4 done</span></div><div class="bd"><div class="steps">${steps.map((s,i)=>`<button class="step${s[2]?' done':''}" data-go="${s[3]}"><span class="n">${s[2]?ico('check',UI):i+1}</span><span><b>${s[0]}</b><small>${s[1]}</small></span></button>`).join('')}</div></div></div>
- <div class="grid g4" style="margin-bottom:14px">
-  <div class="card kpi"><div class="l">${ico('cost',UI)} Monthly estimate · ${S.env}</div><div class="v">${money(t)}</div><div class="s">${B?`<span class="${t>B?'up':''}">${Math.round(t/B*100)}% of ${money(B)} budget</span>`:'No budget set'}</div><div class="meter" style="margin-top:8px"><i style="width:${Math.min(100,B?t/B*100:0)}%;background:${B&&t>B?'var(--crit)':'var(--acc)'}"></i></div></div>
-  <div class="card kpi"><div class="l">${ico('sec',UI)} Security score</div><div class="v" style="color:${h?'var(--crit)':sevCount('med')?'var(--warn)':'var(--ok)'}">${score()}<span style="font-size:16px;color:var(--mute)">/100</span></div><div class="s"><span class="pill h">${h} high</span><span class="pill m">${sevCount('med')} medium</span><span class="pill">${sevCount('low')} low</span></div></div>
-  <div class="card kpi"><div class="l">${ico('changes',UI)} Pending changes</div><div class="v">${nc}</div><div class="s">${D.add.length} add · ${D.upd.length} change · ${D.del.length} destroy</div><div class="s" style="margin-top:4px">${open.length?`${open.length} change request open`:'No open change request'}</div></div>
-  <div class="card kpi"><div class="l">${ico('drift',UI)} Managed as code</div><div class="v">${codified==null?'—':codified+'%'}</div><div class="s">${S.scan?`${S.scan.unmanaged.filter(x=>!x.done).length} unmanaged · ${S.scan.drift.filter(d=>!d.done).length} drifted`:'Not scanned yet'}</div>${S.scan?'':'<button class="btn sm go" data-go="drift">Scan account</button>'}</div>
- </div>
- <div class="grid g21" style="margin-bottom:14px">
-  <div class="card"><div class="hd"><div><h2>Spend ran ${Math.abs(Math.round(varPct))}% ${varPct>=0?'above':'below'} the estimate in the last 30 days</h2><small>Daily actual spend from the ${CL[S.cloud].bill} (sample data) against the deployed estimate.</small></div><b style="font-size:20px">${money(actual)}</b></div><div class="bd"><div class="fig" id="cfig"><svg></svg><div class="tip"></div></div><div class="legend"><span><i class="sq" style="--c:var(--acc)"></i>Daily actual</span><span><i class="sq" style="--c:var(--warn)"></i>Spike over 125% of estimate</span><span><i class="dash" style="--c:var(--ink)"></i>Estimate per day ${money(est/30)}</span>${B?`<span><i class="dash" style="--c:var(--crit)"></i>Budget per day ${money(B/30)}${B/30>Math.max(...data.map(d=>d.v))*1.6?' (above chart)':''}</span>`:''}</div></div></div>
-  <div class="card"><div class="hd"><div><h2>Needs your attention</h2><small>Highest impact first.</small></div></div><div class="bd"><div class="list">${acts.map(a=>`<div class="li"><span class="ic ${a[0]}">${ico(a[1],UI)}</span><p>${esc(a[2])}<small>${esc(a[3])}</small></p><button class="btn sm" data-act="${a[5]}">${a[4]}</button></div>`).join('')||'<div class="empty">All clear. Nothing needs attention.</div>'}</div></div></div>
- </div>
- <div class="grid g3">
-  <div class="card"><div class="hd"><div><h2>Where the money goes</h2><small>${S.env} estimate by category, per month.</small></div></div><div class="bd">${cats.map(([c,v])=>`<div class="hbar"><span>${c==='usage'?'Usage-based':CATS[c][0]}</span><span class="tr"><i style="width:${v/cmx*100}%;background:var(--acc)"></i></span><b>${money(v)}</b></div>`).join('')||'<div class="empty">No costs yet.</div>'}${svT?`<p class="note">${money(svT)}/mo in savings found. <button class="btn sm" data-go="cost">See savings</button></p>`:''}</div></div>
-  <div class="card"><div class="hd"><div><h2>Findings by area</h2><small>Open policy findings by severity.</small></div></div><div class="bd">${Object.entries(areas).map(([k,a])=>`<div class="hbar"><span>${esc(k)}</span><span class="tr">${a.high?`<i style="width:${a.high/amx*100}%;background:var(--crit)" title="${a.high} high"></i>`:''}${a.med?`<i style="width:${a.med/amx*100}%;background:var(--warn)" title="${a.med} medium"></i>`:''}${a.low?`<i style="width:${a.low/amx*100}%;background:var(--mute)" title="${a.low} low"></i>`:''}</span><b>${a.high+a.med+a.low}</b></div>`).join('')||'<div class="empty">No open findings.</div>'}${POL.length?`<div class="legend"><span><i class="sq" style="--c:var(--crit)"></i>High</span><span><i class="sq" style="--c:var(--warn)"></i>Medium</span><span><i class="sq" style="--c:var(--mute)"></i>Low</span></div>`:''}</div></div>
-  <div class="card"><div class="hd"><div><h2>Recent activity</h2><small>Audit trail of who changed what.</small></div><button class="btn sm ghost" data-go="activity">View all</button></div><div class="bd"><div class="list">${S.activity.slice(0,5).map(a=>{const m=TEAM.find(x=>x.name===a.who);return `<div class="li"><span class="av" style="--avc:${m?m.c:'#66686e'}">${m?m.init:'⟳'}</span><p>${esc(a.what)}<small>${esc(a.who)} · ${esc(a.t)}</small></p><span></span></div>`}).join('')}</div></div></div>
- </div></div>`;
- costChart($('cfig'),data,est/30,B?B/30:0)}
-// ---------- design ----------
+
 function pDesign(){$('main').innerHTML=`<div class="design${S.sel?' withsel':''}" id="design"><aside class="left"><div class="ltabs" role="tablist" id="ltabs"></div><div class="lbody" id="lbody"></div></aside><section class="center"><div class="stage"><div class="scroll" id="scroll"><div id="sizer"><div id="board"><svg id="edges"></svg><div id="nodes"></div><div id="elabs"></div></div></div></div><div class="ai"><svg class="i spark" viewBox="0 0 18 18"><path d="M9 2.5l1.6 4.9L15.5 9l-4.9 1.6L9 15.5l-1.6-4.9L2.5 9l4.9-1.6z"/></svg><input id="prompt" value="Web app with Postgres, Redis cache and a CDN" aria-label="Describe your infrastructure"><button class="btn pri sm" id="gen">Generate</button></div><div class="draft" id="draft"${S.draft?'':' hidden'}><span id="drafttxt">${S.draft?esc(S.draft.msg):''}</span><button class="btn sm" data-go="changes">View plan</button><button class="btn sm" id="ddiscard">Discard</button><button class="btn pri sm" id="dkeep">Keep</button></div><div class="cbar"><div class="ctools"><div class="grp"><button id="zo" aria-label="Zoom out">−</button><span id="zl">100%</span><button id="zi" aria-label="Zoom in">+</button></div><div class="grp"><button id="fit">Fit</button><button id="lay">Tidy</button><button id="undo">Undo</button><button id="clear">Clear</button></div></div><div class="stats" id="stats"></div></div></div><section class="drawer${S.drawer?'':' min'}" id="drawer"></section></section><aside class="right" id="insp"></aside></div>`;
  renderLeft();renderBoard();renderDrawer();renderStats();renderInsp();const ro=new ResizeObserver(()=>boardSize());ro.observe($('scroll'));OBS.push(ro);requestAnimationFrame(fit)}
 function renderLeft(){$('ltabs').innerHTML=[['svc','Services'],['tpl','Blueprints']].map(([k,l])=>`<button role="tab" data-lt="${k}" aria-selected="${S.ltab===k}">${l}</button>`).join('');const b=$('lbody');
@@ -941,7 +1008,7 @@ function endDraft(keep){if(!S.draft)return;if(!keep){restore(S.draft.before);toa
 // ---------- changes ----------
 function prChecks(){const F=files();const hi=sevCount('high');const D=planDiff();const dCost=total('prod')-deployedTotal();const st=D.del.filter(o=>STATEFUL.has(IDX[o._c][o.type]?.eq)).length;const tests=testsFile();const na=(tests.match(/assert \{/g)||[]).length;
  return [['Validate configuration',!F['main.tf'].includes('TODO'),F['main.tf'].includes('TODO')?'Missing required resources':`${S.engine==='opentofu'?'tofu':'terraform'} validate passed`],['Security policies',hi===0,hi?`${hi} high-severity finding${hi>1?'s':''}`:`${POL.length} lower findings, none blocking`],['Tests',testsPass(),`${na} assertions in tests/security.tftest.hcl${testsPass()?' passed':' · some failed'}`],['Cost impact',!(S.proj.budget&&total('prod')>S.proj.budget),`${dCost>=0?'+':''}${money(dCost)}/mo in prod`],['Destructive changes',st===0,st?`${st} stateful resource${st>1?'s':''} would be destroyed`:'No data loss']]}
-function pChanges(){const D=planDiff(),nc=nChanges(D);const open=S.prs.find(p=>p.status==='open');const cli=S.engine==='opentofu'?'tofu':'terraform';const req=S.env==='prod'?S.proj.approvals:0;
+function pChangesCore(){const D=planDiff(),nc=nChanges(D);const open=S.prs.find(p=>p.status==='open');const cli=S.engine==='opentofu'?'tofu':'terraform';const req=S.env==='prod'?S.proj.approvals:0;
  let cr='';if(open){const ok=open.checks.every(c=>c[1]);const blocking=open.checks.filter(c=>!c[1]);const ap=open.appr.length>=req;
   cr=`<div class="card" style="margin-bottom:14px"><div class="hd"><div class="prhead">${ico('git',UI)}<h3>#${open.id} ${esc(open.title)}</h3><span class="pill a">Open</span></div><small>${open.author==='You'?'You want':esc(open.author)+' wants'} to deploy ${open.add+open.upd+open.del} changes to <b>${open.env}</b> · ${S.integ.github?'github.com/acme/infra/pull/'+open.id+' (demo)':'GitHub not connected'}</small></div><div class="bd"><div class="grid g2"><div><h4 style="margin:0 0 6px;font-size:13px">Automatic checks</h4>${open.checks.map(c=>`<div class="chk"><span class="ic ${c[1]?'g':'h'}">${ico(c[1]?'check':'x',UI)}</span><span>${c[0]}<small class="muted" style="display:block">${esc(c[2])}</small></span></div>`).join('')}</div><div><h4 style="margin:0 0 6px;font-size:13px">Approvals · ${req} required for ${open.env}</h4>${[TEAM[1]].map(m=>`<div class="chk"><span class="av" style="--avc:${m.c};width:24px;height:24px;font-size:10px">${m.init}</span><span>${m.name}<small class="muted" style="display:block">${m.role} · ${open.appr.includes(m.name)?'Approved':'Review requested'}</small></span>${open.appr.includes(m.name)?'<span class="pill g">Approved</span>':`<button class="btn sm" data-pr="approve">Simulate approval</button>`}</div>`).join('')}<div class="chk"><span class="av" style="--avc:${TEAM[0].c};width:24px;height:24px;font-size:10px">YO</span><span>You<small class="muted" style="display:block">Author · cannot approve your own change</small></span></div>
   <div style="display:flex;gap:8px;margin-top:14px;flex-wrap:wrap"><button class="btn pri" data-pr="merge"${ok&&ap?'':' disabled'}>Merge and deploy</button><button class="btn" data-pr="close">Close</button></div>${!ok?`<p class="note">Blocked by: ${blocking.map(c=>c[0]).join(', ')}. ${blocking.some(c=>c[0]==='Security policies')?'<button class="btn sm" data-act="fixall">Fix all findings</button>':''}</p>`:!ap?'<p class="note">Waiting for an approval.</p>':''}</div></div></div></div>`}
@@ -967,8 +1034,8 @@ function pSecurity(){const f=S.sevf;const L=POL.filter(p=>f==='all'||p.sev===f);
 // ---------- cost ----------
 function pCost(){const t=total(S.env),B=S.proj.budget;const data=dailySeries();const actual=data.reduce((s,d)=>s+d.v,0);const est=deployedTotal()||total('prod');const sv=savingsList();const svT=sv.reduce((s,x)=>s+x.save,0);const U=usageCost(S.env);const rows=S.nodes.map(n=>[n,price(n)]).filter(r=>r[1]>0).sort((a,b)=>b[1]-a[1]);const envs=['dev','staging','prod'].map(e=>[e,total(e)]);const mx=Math.max(1,...envs.map(x=>x[1]));const cf=CL[S.cloud];const PS=priceStatus();
  $('main').innerHTML=`<div class="page">${pageHead('Cost','Know the price before you deploy, compare it with the real bill after, and act on savings. Estimates use cloud price lists plus your usage assumptions.','')}
- <div class="grid g4" style="margin-bottom:14px"><div class="card kpi"><div class="l">Estimate · ${S.env}</div><div class="v">${money(t)}</div><div class="s">per month${B?` · <span class="${t>B?'up':''}">budget ${money(B)}${t>B?' · over':''}</span>`:''}</div></div><div class="card kpi"><div class="l">Actual · last 30 days</div><div class="v">${money(actual)}</div><div class="s">From billing export (sample)</div></div><div class="card kpi"><div class="l">Estimate accuracy</div><div class="v ${actual>est?'up':'dn'}">${actual>=est?'+':''}${Math.round((actual-est)/est*100)}%</div><div class="s">Actual vs deployed estimate ${money(est)}</div></div><div class="card kpi"><div class="l">Savings found</div><div class="v dn">${money(svT)}</div><div class="s">per month · ${sv.length} suggestions</div></div></div>
- <div class="grid g21" style="margin-bottom:14px"><div class="card"><div class="hd"><div><h2>Daily spend vs estimate</h2><small>Hover a bar for the day. Orange bars are spikes over 125% of the estimate.</small></div></div><div class="bd"><div class="fig" id="cfig"><svg></svg><div class="tip"></div></div><div class="legend"><span><i class="sq" style="--c:var(--acc)"></i>Daily actual</span><span><i class="sq" style="--c:var(--warn)"></i>Spike</span><span><i class="dash" style="--c:var(--ink)"></i>Estimate per day</span>${B?`<span><i class="dash" style="--c:var(--crit)"></i>Budget per day</span>`:''}</div></div></div>
+ <div class="grid g4" style="margin-bottom:14px"><div class="card kpi"><div class="l">Estimate · ${S.env}</div><div class="v">${money(t)}</div><div class="s">per month${B?` · <span class="${t>B?'up':''}">budget ${money(B)}${t>B?' · over':''}</span>`:''}</div></div>${CLOUD.on?`<div class="card kpi"><div class="l">Yearly · ${S.env}</div><div class="v">${money(t*12)}</div><div class="s">at today's list prices</div></div><div class="card kpi"><div class="l">Paid resources</div><div class="v">${rows.length}</div><div class="s">of ${S.nodes.length} on the board</div></div>`:`<div class="card kpi"><div class="l">Actual · last 30 days</div><div class="v">${money(actual)}</div><div class="s">From billing export (sample)</div></div><div class="card kpi"><div class="l">Estimate accuracy</div><div class="v ${actual>est?'up':'dn'}">${actual>=est?'+':''}${Math.round((actual-est)/est*100)}%</div><div class="s">Actual vs deployed estimate ${money(est)}</div></div>`}<div class="card kpi"><div class="l">Savings found</div><div class="v dn">${money(svT)}</div><div class="s">per month · ${sv.length} suggestions</div></div></div>
+ <div class="grid g21${CLOUD.on?' nodemo':''}" style="margin-bottom:14px"><div class="card"><div class="hd"><div><h2>Daily spend vs estimate</h2><small>Hover a bar for the day. Orange bars are spikes over 125% of the estimate.</small></div></div><div class="bd"><div class="fig" id="cfig"><svg></svg><div class="tip"></div></div><div class="legend"><span><i class="sq" style="--c:var(--acc)"></i>Daily actual</span><span><i class="sq" style="--c:var(--warn)"></i>Spike</span><span><i class="dash" style="--c:var(--ink)"></i>Estimate per day</span>${B?`<span><i class="dash" style="--c:var(--crit)"></i>Budget per day</span>`:''}</div></div></div>
  <div class="card"><div class="hd"><div><h2>Savings</h2><small>From usage metrics and billing (sample findings).</small></div></div><div class="bd"><div class="list">${sv.map(s=>`<div class="li"><span class="ic g">${ico('cost',UI)}</span><p>${esc(s.title)}<small>${esc(s.why)} · <b style="color:var(--ok)">save ${money(s.save)}/mo</b></small></p><button class="btn sm" data-save="${s.id}">${s.act}</button></div>`).join('')||'<div class="empty">No savings left to act on.</div>'}</div></div></div></div>
  <div class="grid g3" style="margin-bottom:14px"><div class="card"><div class="hd"><div><h2>By environment</h2><small>Dev ${S.proj.rightsize?'is right-sized automatically':'uses prod sizes'}.</small></div></div><div class="bd">${envs.map(([e,v])=>`<div class="hbar"><span>${e}</span><span class="tr"><i style="width:${v/mx*100}%;background:var(--acc);opacity:${e===S.env?1:.5}"></i></span><b>${money(v)}</b></div>`).join('')}<div class="rowx" style="margin-top:8px"><p>Right-size dev automatically<small>Smallest size of each service in dev.</small></p><input type="checkbox" class="switch" id="rs"${S.proj.rightsize?' checked':''}></div><div class="field" style="margin-top:8px"><label for="bud">Monthly budget per environment (USD)</label><input class="inp" id="bud" inputmode="numeric" value="${B}"${can('settings')?'':' disabled'}></div></div></div>
  <div class="card"><div class="hd"><div><h2>Usage assumptions</h2><small>Pay-per-use services need these. Prod values; staging uses 30%, dev 15%.</small></div></div><div class="bd">${[['egress','Data transfer out (GB / month)'],['stor','Object storage (GB)'],['req','Function requests (millions / month)'],['logs','Log ingestion (GB / month)']].map(([k,l])=>`<div class="field"><label for="u-${k}">${l}</label><input class="inp" id="u-${k}" data-usage="${k}" inputmode="decimal" value="${S.usage[k]}"></div>`).join('')}</div></div>
@@ -981,7 +1048,7 @@ function doScan(){const drift=[];const vm=S.nodes.find(n=>['vm','k8s','db-pg'].i
  const fw=S.nodes.find(n=>E(n).eq==='fw');if(fw){const a=E(fw).attrs.find(a=>a.t==='c'||a.t==='k');if(a&&fw.v[a.p]!=='0.0.0.0/0')drift.push({id:fw.id,p:a.p,code:fw.v[a.p],live:'0.0.0.0/0',why:'Opened to the internet by hand for debugging. High risk.'})}
  const db=S.nodes.find(n=>E(n).attrs.some(a=>a.t==='x'&&n.v[a.p]));if(db){const a=E(db).attrs.find(a=>a.t==='x'&&db.v[a.p]);drift.push({id:db.id,p:a.p,code:true,live:false,why:'Security setting switched off outside of code.'})}
  S.scan={when:now(),unmanaged:[['bucket','legacy-backups'],['vm','old-jumpbox'],['fw','temp-debug-ssh',{cidr:'0.0.0.0/0'}]].filter(([eq])=>CAT[S.cloud].some(x=>x.eq===eq)).map(([eq,name,p])=>({eq,name,p})),drift};log(`Scanned ${CL[S.cloud].label}: ${S.scan.unmanaged.length} unmanaged, ${drift.length} drifted`,'Drift scanner');render();toast(`Scan complete: ${S.scan.unmanaged.length} unmanaged resources, ${drift.length} drifted settings`)}
-function pDrift(){const sc=S.scan;const um=sc?sc.unmanaged.filter(u=>!u.done):[],dr=sc?sc.drift.filter(d=>!d.done&&byId(d.id)):[];
+function pDriftCore(){const sc=S.scan;const um=sc?sc.unmanaged.filter(u=>!u.done):[],dr=sc?sc.drift.filter(d=>!d.done&&byId(d.id)):[];
  $('main').innerHTML=`<div class="page">${pageHead('Drift & import','Find changes made by hand in the cloud console, bring unmanaged resources under code, and import Terraform you already have.',`<button class="btn pri" id="scan">${ico('scan',UI)} ${sc?'Scan again':'Scan account'}</button>`)}
  ${sc?`<div class="banner warn">${ico('warn',UI)}<span>Sample scan of the ${CL[S.cloud].label} account at ${sc.when}. In production this uses a read-only role and runs every hour.</span></div>`:''}
  <div class="grid g2" style="margin-bottom:14px"><div class="card"><div class="hd"><div><h2>Drifted settings</h2><small>Live values that no longer match the code.</small></div><span class="pill ${dr.length?'h':''}">${sc?dr.length:'—'}</span></div><div class="bd"><div class="list">${!sc?'<div class="empty">Run a scan to compare the live account with your code.</div>':dr.map(d=>{const n=byId(d.id);return `<div class="li" style="grid-template-columns:auto minmax(0,1fr)"><span class="ic h">${ico('drift',UI)}</span><div><p><b>${esc(n.name)}</b> · ${esc(plab(d.p))}</p><small class="muted">Code <span class="mono">${esc(show(d.code))}</span> · Live <span class="mono">${esc(show(d.live))}</span></small><small class="muted" style="display:block">${esc(d.why)}</small><div style="display:flex;gap:6px;margin-top:8px;flex-wrap:wrap"><button class="btn sm" data-drift="${sc.drift.indexOf(d)}" data-how="keep">Restore code value</button><button class="btn sm" data-drift="${sc.drift.indexOf(d)}" data-how="adopt">Accept live value</button></div></div></div>`}).join('')||'<div class="empty">No drift. Live matches code.</div>'}</div></div></div>
@@ -1007,9 +1074,9 @@ function pCatalog(){const c=S.catCloud||S.cloud;const L=CAT[c];const svc=L.filte
  <div class="card" style="margin-bottom:14px"><div class="hd"><div><h2>Connection types</h2><small>Drag one service onto another, or use "Connect to" in its settings, and Bunyaad writes these resources.</small></div></div><div class="bd scrollx"><table class="tbl"><thead><tr><th>Connection</th><th>Between</th><th>Terraform resource</th></tr></thead><tbody>${jn.map(e=>{const a1=e.attrs.find(a=>a.p===e.join[0]),a2=e.attrs.find(a=>a.p===e.join[1]);return `<tr><td>${esc(e.label)}</td><td>${esc(lab(a1.o.type))} ↔ ${esc(lab(a2.o.type))}</td><td class="mono" style="font-size:12.5px">${esc(tf(e.type))}</td></tr>`}).join('')}</tbody></table></div></div>
  ${CORDER.map(k=>{const R=svc.filter(e=>e.cat===k);if(!R.length)return '';return `<div class="card" style="margin-bottom:14px"><div class="hd"><div><h2>${CATS[k][0]}</h2><small>${R.length} services</small></div></div><div class="bd scrollx"><table class="tbl"><thead><tr><th style="width:26%">Service</th><th>Points to</th><th>Linked through</th></tr></thead><tbody>${R.map(e=>`<tr><td>${esc(e.label)}<div class="mono muted" style="font-size:11.5px">${esc(e.type)}</div></td><td>${outTo(e)||'<span class="muted">·</span>'}</td><td>${via(e)||'<span class="muted">·</span>'}</td></tr>`).join('')}</tbody></table></div></div>`}).join('')}</div>`}
 // ---------- activity ----------
-function pActivity(){$('main').innerHTML=`<div class="page">${pageHead('Activity','A complete audit trail: who changed what, and when. Useful for reviews, incidents and compliance audits.','')}<div class="card"><div class="bd scrollx"><table class="tbl"><thead><tr><th>Who</th><th>What</th><th class="r">When</th></tr></thead><tbody>${S.activity.map(a=>{const m=TEAM.find(x=>x.name===a.who);return `<tr><td style="white-space:nowrap"><span style="display:inline-flex;gap:8px;align-items:center"><span class="av" style="--avc:${m?m.c:'#66686e'};width:24px;height:24px;font-size:10px">${m?m.init:'⟳'}</span>${esc(a.who)}</span></td><td>${esc(a.what)}</td><td class="r muted">${esc(a.t)}</td></tr>`}).join('')}</tbody></table></div></div></div>`}
+function pActivityCore(){$('main').innerHTML=`<div class="page">${pageHead('Activity','A complete audit trail: who changed what, and when. Useful for reviews, incidents and compliance audits.','')}<div class="card"><div class="bd scrollx"><table class="tbl"><thead><tr><th>Who</th><th>What</th><th class="r">When</th></tr></thead><tbody>${S.activity.map(a=>{const m=TEAM.find(x=>x.name===a.who);return `<tr><td style="white-space:nowrap"><span style="display:inline-flex;gap:8px;align-items:center"><span class="av" style="--avc:${m?m.c:'#66686e'};width:24px;height:24px;font-size:10px">${m?m.init:'⟳'}</span>${esc(a.who)}</span></td><td>${esc(a.what)}</td><td class="r muted">${esc(a.t)}</td></tr>`}).join('')}</tbody></table></div></div></div>`}
 // ---------- settings ----------
-function pSettings(){const P=S.proj,ad=can('settings')?'':' disabled';
+function pSettingsCore(){const P=S.proj,ad=can('settings')?'':' disabled';
  $('main').innerHTML=`<div class="page">${pageHead('Settings','Project details, team access, integrations and where your infrastructure runs.',can('settings')?'':'<span class="pill m">Read-only: admins change settings</span>')}
  <div class="grid g2"><div class="card"><div class="hd"><h2>Project</h2></div><div class="bd"><div class="field"><label for="s-name">Project name</label><input class="inp" id="s-name" value="${esc(P.name)}"${ad}></div><div class="field"><label for="s-owner">Owner tag</label><input class="inp" id="s-owner" value="${esc(P.owner)}"${ad}><small>Added to every resource as a tag, so spend can be traced to a team.</small></div><div class="field"><label for="s-cc">Cost center tag</label><input class="inp" id="s-cc" value="${esc(P.cc)}"${ad}></div><div class="field"><label for="s-reg">Region on ${CL[S.cloud].label}</label><select class="inp" id="s-reg"${ad}>${REG[S.cloud].map(r=>`<option value="${r[0]}"${S.region[S.cloud]===r[0]?' selected':''}>${r[1]} · ${r[0]}</option>`).join('')}</select></div><div class="field"><label>Engine</label><div class="seg" id="eng">${['opentofu','terraform'].map(k=>`<button data-eng="${k}" aria-pressed="${S.engine===k}"${ad}>${k==='opentofu'?'OpenTofu':'Terraform'}</button>`).join('')}</div><small>${S.engine==='opentofu'?'Open source (MPL 2.0). Adds client-side state encryption, so secrets in state stay protected in any backend.':'Terraform 1.6 and later is under the Business Source License. State encryption depends on your backend.'}</small></div></div></div>
  <div><div class="card" style="margin-bottom:14px"><div class="hd"><div><h2>Team &amp; roles</h2><small>Admins approve prod and change settings. Developers design and open changes. Viewers read only.</small></div></div><div class="bd">${TEAM.map(m=>`<div class="rowx"><span style="display:flex;gap:10px;align-items:center"><span class="av" style="--avc:${m.c}">${m.init}</span><p>${m.name}<small>${m.id==='you'?'Switch your role from the top bar to try each one':m.name.split(' ')[0].toLowerCase()+'@acme.dev'}</small></p></span><span class="pill ${m.id==='you'?'a':''}">${m.id==='you'?S.role:m.role}</span></div>`).join('')}</div></div>
@@ -1143,20 +1210,18 @@ async function cloudBoot() {
 async function cloudStart(me) {
   CLOUD.on = true; CLOUD.me = me;
   hideAuth();
-  if (!NAV.some(n => n[0] === 'projects')) {
-    NAV.unshift(['projects', 'Projects', 'book']);
-    NAV.splice(NAV.findIndex(n => n[0] === 'changes') + 1, 0, ['deploy', 'Deploy & runs', 'changes']);
-    NAV.splice(NAV.findIndex(n => n[0] === 'settings'), 0, ['team', 'Team', 'act'], ['billing', 'Plan & billing', 'cost']);
-  }
+  // the cloud app shows only real data: drop the demo's sample history, scans and modules
+  S.prs = []; S.activity = []; S.scan = null; S.modules = []; S.nodes = []; S.proj.name = '';
   const q = new URLSearchParams(location.search);
   if (q.get('invite')) { const r = await act(() => api('POST', '/api/invites/accept', { token: q.get('invite') }), 'Invitation accepted'); if (r) { CLOUD.me = r; CLOUD.org = r.orgs.find(o => o.id === r.org_id); } }
   CLOUD.org = CLOUD.org || CLOUD.me.orgs.find(o => o.id === (q.get('org') || localStorage.getItem('bny_org'))) || CLOUD.me.orgs[0];
   if (q.get('git') === 'connected') toast('GitHub connected');
-  history.replaceState(null, '', location.pathname);
+  const route = parseRoute(INIT_HASH);
+  history.replaceState(null, '', location.pathname + location.hash);
   await loadOrg();
-  const pid = q.get('project') || sessionStorage.getItem('bny_project');
-  if (pid && await openProject(pid, true)) return;
-  S.page = 'projects'; render();
+  const pid = q.get('project') || route?.project || (route ? null : sessionStorage.getItem('bny_project'));
+  if (pid && await openProject(pid, true, route?.page)) return;
+  S.page = route && !route.project && GPAGES.includes(route.page) ? route.page : 'projects'; render();
 }
 
 async function loadOrg() {
@@ -1200,10 +1265,10 @@ function showAuth(msg) {
 function hideAuth() { const el = $('auth'); if (el) el.hidden = true; }
 
 // ---------- projects
-async function openProject(id, quiet) {
+async function openProject(id, quiet, page) {
   try {
     const r = await api('GET', orgUrl(`/projects/${id}`));
-    CLOUD.project = r.project; CLOUD.envs = r.environments; CLOUD.runs = []; CLOUD.run = null; CLOUD.vars = null; CLOUD.runsLoaded = false; CLOUD.prUrl = null;
+    CLOUD.project = r.project; CLOUD.envs = r.environments; CLOUD.runs = []; CLOUD.run = null; CLOUD.vars = null; CLOUD.runsLoaded = false; CLOUD.prUrl = null; CLOUD.versions = null; CLOUD.audit = null;
     const g = r.latest?.graph;
     if (g && g.nodes) { S.cloud = g.cloud || r.project.cloud; S.nodes = g.nodes; S.seq = Math.max(1, g.seq || 1); if (g.region) S.region[S.cloud] = g.region; if (g.proj) Object.assign(S.proj, g.proj); }
     else { S.cloud = r.project.cloud; S.nodes = []; S.region[S.cloud] = r.project.region; }
@@ -1211,7 +1276,7 @@ async function openProject(id, quiet) {
     CLOUD.version = r.latest?.version || 0;
     CLOUD.saved = snapObj(); S.deployed = CLOUD.saved;
     try { sessionStorage.setItem('bny_project', id); } catch {}
-    S.page = 'design'; render();
+    S.page = page || (S.nodes.length ? 'overview' : 'design'); render();
     return true;
   } catch (e) { if (!quiet) toast(e.message); return false; }
 }
@@ -1221,28 +1286,44 @@ async function saveProject(message) {
   const graph = { nodes: S.nodes, cloud: S.cloud, seq: S.seq, region: S.region[S.cloud], proj: { owner: S.proj.owner, cc: S.proj.cc, budget: S.proj.budget } };
   const r = await act(() => api('POST', projUrl('/versions'), { graph, files: files(), cost_month: Math.round(total('prod') * 100) / 100,
     message: message || '', base_version: CLOUD.version }));
-  if (r) { CLOUD.version = r.version.version; CLOUD.saved = snapObj(); toast(`Saved as version ${CLOUD.version}`); render(); }
+  if (r) { CLOUD.version = r.version.version; CLOUD.saved = snapObj(); CLOUD.versions = null; toast(`Saved as version ${CLOUD.version}`); render(); }
   return r;
 }
 
 CPAGES.projects = function () {
-  const P = CLOUD.projects || [], lim = CLOUD.info?.plan?.maxProjects;
-  $('main').innerHTML = `<div class="page">${pageHead('Projects', `${esc(CLOUD.org.name)} · ${esc(CLOUD.info?.plan?.name || '')} plan${lim ? ` · ${P.length} of ${lim} projects` : ''}`, '')}
-  <div class="grid g3" style="margin-bottom:14px">
-    <form class="card" style="padding:16px" id="newp"><h2 style="margin:0 0 10px;font-size:15px">New project</h2>
-      <div class="field"><label for="np-name">Name</label><input class="inp" id="np-name" required maxlength="80" placeholder="web-shop"></div>
-      <div class="field"><label for="np-cloud">Cloud</label><select class="inp" id="np-cloud">${Object.entries(CL).map(([k, v]) => `<option value="${k}">${v.label}</option>`).join('')}</select></div>
-      <button class="btn pri">Create project</button></form>
-    ${P.map(p => `<button class="card cl-proj" data-cl="open" data-id="${p.id}"><b>${esc(p.name)}</b><span class="pill">${esc(CL[p.cloud]?.label || p.cloud)}</span>
-      <small>${esc(p.region)} · ${p.latest_version ? `version ${p.latest_version}` : 'empty'}${p.cost_month != null ? ` · ${money(+p.cost_month)}/mo` : ''}</small>
-      <small>${p.git_repo ? esc(p.git_repo) : 'No repository yet'} · updated ${when(p.updated_at)}</small></button>`).join('')}
-  </div>${P.length ? '' : '<div class="empty">No projects yet. Create one to start drawing.</div>'}</div>`;
-  $('newp').onsubmit = async e => {
-    e.preventDefault();
-    const r = await act(() => api('POST', orgUrl('/projects'), { name: $('np-name').value, cloud: $('np-cloud').value }), 'Project created');
-    if (r) { await loadOrg(); openProject(r.project.id); }
-  };
+  const P = CLOUD.projects || [], lim = CLOUD.info?.plan?.maxProjects, full = lim !== null && lim !== undefined && P.length >= lim;
+  const q = (CLOUD.pq || '').toLowerCase(), L = P.filter(p => !q || p.name.toLowerCase().includes(q) || (p.git_repo || '').toLowerCase().includes(q));
+  $('main').innerHTML = `<div class="page">${pageHead('Projects', `${esc(CLOUD.org.name)} · ${esc(CLOUD.info?.plan?.name || '')} plan${lim ? ` · ${P.length} of ${lim} projects` : ''}`,
+    `${P.length > 3 ? `<input class="inp" id="pq" placeholder="Find a project" aria-label="Find a project" value="${esc(CLOUD.pq || '')}" style="width:220px">` : ''}<button class="btn pri" data-cl="new-project"${full ? ' disabled title="Upgrade for more projects"' : ''}>New project</button>`)}
+  ${P.length ? `<div class="pgrid">${L.map(p => `<button class="card pcard" data-cl="open" data-id="${p.id}">
+     <div class="pc-top"><i class="cdot" style="--cd:${CL[p.cloud]?.dot}"></i><span>${esc(CL[p.cloud]?.label || p.cloud)}</span><span class="grow"></span><small>${esc(p.region)}</small></div>
+     <b class="pc-name">${esc(p.name)}</b>
+     <div class="pc-stats"><div><small>Version</small><b>${p.latest_version || '·'}</b></div><div><small>Per month</small><b>${p.cost_month != null ? money(+p.cost_month) : '·'}</b></div><div><small>Updated</small><b>${when(p.updated_at)}</b></div></div>
+     <div class="pc-foot">${p.git_repo ? `<span class="mono">${esc(p.git_repo)}</span>` : '<span class="muted">No repository</span>'}</div></button>`).join('')}
+     ${full ? '' : '<button class="card pcard pnew" data-cl="new-project"><b>+ New project</b><small>Blank, from a blueprint, or import Terraform</small></button>'}</div>`
+  : `<div class="card hero"><h2>Create your first project</h2><p class="muted">A project is one set of infrastructure: one cloud, three environments (dev, staging, prod), one Git folder.</p>
+     <div class="hero-opts"><button class="card" data-cl="new-project"><b>Start blank</b><small>Pick a cloud and add services one by one</small></button><button class="card" data-cl="new-project" data-tpl="1"><b>From a blueprint</b><small>Web app, static site, Kubernetes and more</small></button><button class="card" data-cl="new-project" data-imp="1"><b>Import Terraform</b><small>Paste existing .tf code to draw it</small></button></div></div>`}
+  </div>`;
+  const pq = $('pq'); if (pq) pq.oninput = () => { CLOUD.pq = pq.value; const pos = pq.selectionStart; render(); const n = $('pq'); n.focus(); n.setSelectionRange(pos, pos); };
 };
+
+function newProjectDialog(opt = {}) {
+  CLOUD.npCloud = CLOUD.npCloud || 'aws';
+  openDlg('New project', `<form id="npf" class="np mb"><div class="field"><label for="np-name">Project name</label><input class="inp" id="np-name" required maxlength="80" placeholder="web-shop" autocomplete="off"></div>
+   <div class="field"><span class="lbl">Cloud</span><div class="np-clouds" role="radiogroup" aria-label="Cloud">${Object.entries(CL).map(([k, v]) => `<label class="np-c"><input type="radio" name="np-cloud" value="${k}"${k === CLOUD.npCloud ? ' checked' : ''}><span><i class="cdot" style="--cd:${v.dot}"></i><b>${v.label}</b><small>${CAT[k].length} services</small></span></label>`).join('')}</div></div>
+   <p class="muted" style="font-size:12.5px;margin:0 0 12px">Creates dev, staging and prod environments. Production applies need an approval.</p>
+   <button class="btn pri" style="width:100%">Create project</button></form>`);
+  setTimeout(() => $('np-name')?.focus(), 40);
+  $('npf').onsubmit = async e => {
+    e.preventDefault();
+    const cloud = document.querySelector('[name=np-cloud]:checked').value;
+    const r = await act(() => api('POST', orgUrl('/projects'), { name: $('np-name').value, cloud }), 'Project created');
+    if (!r) return;
+    closeDlg(); await loadOrg(); await openProject(r.project.id, false, 'design');
+    if (opt.tpl) { S.ltab = 'tpl'; render(); }
+    if (opt.imp) { S.page = 'drift'; render(); }
+  };
+}
 
 // ---------- deploy: Git, environments, runs
 CPAGES.deploy = function () {
@@ -1373,10 +1454,14 @@ async function checkout(planId) {
 // ---------- top bar additions and actions
 function cloudTop() {
   if (!CLOUD.on || !CLOUD.me) return '';
-  const orgs = CLOUD.me.orgs;
-  return `${CLOUD.project ? `<button class="btn sm${isDirty() ? ' pri' : ''}" data-cl="save" title="Ctrl+S">${isDirty() ? 'Save' : `Saved · v${CLOUD.version}`}</button>` : ''}
-    <select class="inp" style="min-height:32px;width:auto;max-width:180px" id="cl-org" aria-label="Organization">${orgs.map(o => `<option value="${o.id}"${o.id === CLOUD.org?.id ? ' selected' : ''}>${esc(o.name)}</option>`).join('')}<option value="__new">+ New organization</option></select>
-    <button class="btn sm ghost" data-cl="logout" title="${esc(CLOUD.me.user.email)}">Sign out</button>`;
+  const u = CLOUD.me.user, ini = (u.name || u.email).split(/[\s@.]+/).filter(Boolean).slice(0, 2).map(x => x[0].toUpperCase()).join('');
+  const save = CLOUD.project && inProject() ? `<button class="btn sm${isDirty() ? ' pri' : ''}" data-cl="save" title="Ctrl+S">${isDirty() ? 'Save' : `Saved · v${CLOUD.version}`}</button>` : '';
+  return `${save}<details class="acct"><summary aria-label="Account menu"><span class="av" style="--avc:#4338ca">${esc(ini)}</span></summary><div class="menu" role="menu">
+   <div class="mh"><b>${esc(u.name || u.email)}</b><small>${esc(u.email)}</small></div>
+   <div class="ms">Organizations</div>${CLOUD.me.orgs.map(o => `<button role="menuitem" data-cl="org" data-id="${o.id}"${o.id === CLOUD.org?.id ? ' aria-current="true"' : ''}>${esc(o.name)}<small>${esc(o.role)}</small></button>`).join('')}
+   <button role="menuitem" data-cl="org-new">+ New organization</button><hr>
+   <button role="menuitem" data-page="team">Team</button><button role="menuitem" data-page="billing">Plan &amp; billing</button><button role="menuitem" data-page="catalog">Service catalog</button><button role="menuitem" data-page="modules">Modules</button><hr>
+   <button role="menuitem" data-cl="logout">Sign out</button></div></details>`;
 }
 
 document.addEventListener('click', async e => {
@@ -1386,8 +1471,16 @@ document.addEventListener('click', async e => {
   e.preventDefault(); e.stopPropagation();
   if (a === 'auth-mode') { const f = $('auth'); const up = f.dataset.mode !== 'signup'; f.dataset.mode = up ? 'signup' : 'login'; $('a-namef').hidden = !up; $('authh').textContent = up ? 'Create your Bunyaad account' : 'Sign in to Bunyaad'; $('a-go').textContent = up ? 'Create account' : 'Sign in'; b.textContent = up ? 'I already have an account' : 'Create an account'; $('a-pw').autocomplete = up ? 'new-password' : 'current-password'; }
   else if (a === 'auth-magic') { const em = $('a-email').value; if (!em) return toast('Type your email first'); await act(() => api('POST', '/api/auth/magic', { email: em }), 'Check your inbox for a sign-in link'); }
+  else if (a === 'org' || a === 'org-new') {
+    document.querySelector('details.acct')?.removeAttribute('open');
+    if (a === 'org-new') { const name = prompt('Name of the new organization'); if (!name) return; const r = await act(() => api('POST', '/api/orgs', { name }), 'Organization created'); if (!r) return; CLOUD.me = r; CLOUD.org = r.orgs.find(o => o.id === r.id); }
+    else CLOUD.org = CLOUD.me.orgs.find(o => o.id === id);
+    CLOUD.project = null; try { sessionStorage.removeItem('bny_project'); } catch {}
+    await loadOrg(); S.page = 'projects'; render();
+  }
   else if (a === 'logout') { await api('POST', '/api/auth/logout'); try { sessionStorage.clear(); } catch {} location.reload(); }
   else if (a === 'open') openProject(id);
+  else if (a === 'new-project') newProjectDialog({ tpl: b.dataset.tpl, imp: b.dataset.imp });
   else if (a === 'save') saveProject();
   else if (a === 'pr') { if (isDirty() && !(await saveProject())) return; const r = await act(() => api('POST', projUrl('/pull-requests'), { checks: { high: sevCount('high'), medium: sevCount('med'), low: sevCount('low') } }), 'Pull request opened'); if (r) { CLOUD.prUrl = r.url; render(); } }
   else if (a === 'run') { if (isDirty() && !(await saveProject())) return; const r = await act(() => api('POST', projUrl('/runs'), { environment: b.dataset.env, kind: b.dataset.kind }), b.dataset.kind === 'plan' ? 'Plan queued' : 'Apply requested'); if (r) { await loadRuns(); watchRun(r.run.id); } }
@@ -1409,12 +1502,7 @@ document.addEventListener('click', async e => {
 
 document.addEventListener('change', async e => {
   const t = e.target;
-  if (t.id === 'cl-org') {
-    if (t.value === '__new') { const name = prompt('Name of the new organization'); if (!name) return render(); const r = await act(() => api('POST', '/api/orgs', { name }), 'Organization created'); if (r) { CLOUD.me = r; CLOUD.org = r.orgs.find(o => o.id === r.id); } }
-    else CLOUD.org = CLOUD.me.orgs.find(o => o.id === t.value);
-    CLOUD.project = null; try { sessionStorage.removeItem('bny_project'); } catch {}
-    await loadOrg(); S.page = 'projects'; render();
-  } else if (t.dataset.clRole) {
+  if (t.dataset.clRole) {
     if (await act(() => api('PATCH', orgUrl(`/members/${t.dataset.clRole}`), { role: t.value }), 'Role changed')) { CLOUD.team = null; render(); }
   }
 });
@@ -1423,10 +1511,316 @@ document.addEventListener('toggle', e => { const d = e.target; if (d.dataset?.de
 document.addEventListener('keydown', e => { if (CLOUD.on && CLOUD.project && (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') { e.preventDefault(); saveProject(); } });
 window.addEventListener('beforeunload', e => { if (CLOUD.on && isDirty()) { e.preventDefault(); e.returnValue = ''; } });
 
+// ---------- App shell: top bar, project tabs, global menu, routing, help, code page, dashboard ----------
+// Project pages show tabs across the top and use the full width; account-level pages show a side menu.
+const PTABS = [['overview', 'Overview'], ['design', 'Diagram'], ['code', 'Code'], ['security', 'Issues'], ['cost', 'Cost'],
+  ['changes', 'Changes'], ['deploy', 'Deploy'], ['drift', 'Drift'], ['activity', 'Activity'], ['settings', 'Settings']];
+const GPAGES = ['projects', 'catalog', 'modules', 'team', 'billing'];
+const inProject = () => !GPAGES.includes(S.page);
+const cap = s => s[0].toUpperCase() + s.slice(1);
+const LOGO = '<svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="15" width="20" height="6" rx="1.6" fill="currentColor"/><rect x="5" y="8.5" width="14" height="5" rx="1.4" fill="currentColor" opacity=".55"/><rect x="8" y="2.5" width="8" height="4.5" rx="1.2" fill="var(--acc)"/></svg>';
+const CHEV = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>';
+
+function renderNav() {
+  // A project page needs a project; in the cloud app go back to the list when none is open.
+  if (CLOUD.on && !CLOUD.project && inProject()) S.page = 'projects';
+  if (!CLOUD.on && S.page === 'deploy') S.page = 'overview';
+  document.body.classList.toggle('inproj', inProject());
+  const items = CLOUD.on
+    ? [['projects', 'Projects', 'book'], ['catalog', 'Service catalog', 'mods'], ['modules', 'Modules', 'mods'], ['team', 'Team', 'act'], ['billing', 'Plan & billing', 'cost']]
+    : [['overview', `${esc(S.proj.name)} (demo)`, 'home'], ['catalog', 'Service catalog', 'mods'], ['modules', 'Modules', 'mods']];
+  $('nav').innerHTML = `<div class="logo">${LOGO}Bunyaad</div>` + items.map(([k, l, i]) =>
+    `<button class="navb" data-page="${k}"${S.page === k ? ' aria-current="page"' : ''}>${ico(i, UI)}${l}</button>`).join('') +
+    `<div class="navfoot">${CLOUD.on && CLOUD.org ? `${esc(CLOUD.org.name)} · ${esc(CLOUD.info?.plan?.name || '')} plan` : 'Demo · sample data'}</div>`;
+  renderTabs();
+}
+
+function renderTabs() {
+  let el = $('ptabs');
+  if (!el) { el = document.createElement('nav'); el.id = 'ptabs'; el.className = 'ptabs'; el.setAttribute('aria-label', 'Project'); $('top').after(el); }
+  if (!inProject()) { el.hidden = true; return; }
+  el.hidden = false;
+  const D = planDiff(), nc = nChanges(D), h = sevCount('high');
+  const badge = { security: POL.length ? `<span class="pill ${h ? 'h' : 'm'}">${POL.length}</span>` : '', changes: nc ? `<span class="pill a">${nc}</span>` : '' };
+  el.innerHTML = PTABS.filter(([k]) => k !== 'deploy' || CLOUD.on).map(([k, l]) =>
+    `<button data-page="${k}"${S.page === k ? ' aria-current="page"' : ''}>${l}${badge[k] || ''}</button>`).join('');
+}
+
+function renderTopbar() {
+  const proj = inProject(), home = CLOUD.on ? 'projects' : 'catalog';
+  const here = (GPAGES.includes(S.page) && ({ projects: 'Projects', catalog: 'Service catalog', modules: 'Modules', team: 'Team', billing: 'Plan & billing' })[S.page]) || '';
+  const me = TEAM[0];
+  $('top').innerHTML = `<button class="tb-logo" data-page="${home}" aria-label="Bunyaad home">${LOGO}<span>Bunyaad</span></button>
+  <nav class="tb-crumb" aria-label="Breadcrumb">
+   ${CLOUD.on && CLOUD.org ? `<span class="sep">/</span><button class="tb-link" data-page="projects">${esc(CLOUD.org.name)}</button>` : ''}
+   ${proj ? `<span class="sep">/</span><button class="tb-proj" data-page="${CLOUD.on ? 'projects' : 'overview'}" title="${CLOUD.on ? 'All projects' : 'Project overview'}"><i class="cdot" style="--cd:${CL[S.cloud].dot}"></i>${esc(S.proj.name)}<span class="tb-cl">${CL[S.cloud].label}</span>${CHEV}</button>
+     <span class="sep">/</span><label class="tb-env"><span class="sr">Environment</span><i class="edot e-${S.env}"></i><select id="envsel">${['dev', 'staging', 'prod'].map(e => `<option value="${e}"${e === S.env ? ' selected' : ''}>${cap(e)}</option>`).join('')}</select></label>`
+     : `<span class="sep">/</span><span class="tb-here">${here}</span>`}
+  </nav><div class="grow"></div>
+  ${proj ? `<button class="tb-search" data-sh="cmd" title="Add a service (Ctrl K)"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><span>Add a service</span><kbd>Ctrl K</kbd></button>` : ''}
+  <button class="tb-ic" data-sh="help" aria-label="How to use Bunyaad" title="Help">?</button>
+  ${CLOUD.on ? cloudTop() : `<div class="who"><span class="av" style="--avc:${me.c}">${me.init}</span><select id="role" aria-label="Your role (demo)">${['Admin', 'Developer', 'Viewer'].map(r => `<option${r === S.role ? ' selected' : ''}>${r}</option>`).join('')}</select></div>`}`;
+}
+
+// ---------- routing: every page has an address, so browser back/forward and refresh work
+let ROUTE = '', ROUTING = false;
+const INIT_HASH = location.hash;   // read before the first render rewrites the address
+function routeOf() { return CLOUD.on && CLOUD.project && inProject() ? `#/p/${CLOUD.project.id}/${S.page}` : `#/${S.page}`; }
+function syncRoute() {
+  if (ROUTING) return;
+  const r = routeOf();
+  if (r === location.hash) { ROUTE = r; return; }
+  if (!ROUTE) history.replaceState(null, '', r); else history.pushState(null, '', r);
+  ROUTE = r;
+}
+const VALID = new Set([...PTABS.map(t => t[0]), ...GPAGES]);
+function parseRoute(h = location.hash) {
+  const m = h.match(/^#\/p\/([0-9a-f-]{36})\/(\w+)/);
+  if (m) return { project: m[1], page: VALID.has(m[2]) ? m[2] : 'overview' };
+  const p = (h.match(/^#\/(\w+)/) || [])[1];
+  return p && VALID.has(p) ? { page: p } : null;
+}
+async function goRoute(r) {
+  if (!r) return;
+  ROUTING = true;
+  try {
+    if (r.project && CLOUD.on && CLOUD.project?.id !== r.project) { if (!(await openProject(r.project, true))) { S.page = 'projects'; } else S.page = r.page; }
+    else S.page = r.page;
+    render();
+  } finally { ROUTING = false; ROUTE = routeOf(); if (location.hash !== ROUTE) history.replaceState(null, '', ROUTE); }
+}
+window.addEventListener('popstate', () => goRoute(parseRoute()));
+
+// ---------- help: a small popup instead of a side panel
+function showHelp(auto) {
+  closeHelp();
+  const el = document.createElement('div');
+  el.className = 'helppop'; el.id = 'helppop'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', 'How to use the designer');
+  el.innerHTML = `<div class="hp-hd"><b>How to use the designer</b><button class="tb-ic" data-sh="help-close" aria-label="Close">×</button></div>
+   <ol><li>Add services from the left list, press <kbd>Ctrl K</kbd>, or describe what you need in the box above the board.</li>
+   <li>Click a resource to change its settings; drag from its edge to connect it to another.</li>
+   <li>The code is written for you below the board and in the <b>Code</b> tab.</li>
+   <li>${CLOUD.on ? 'Save, then open a pull request or run a plan in <b>Deploy</b>.' : 'Open <b>Changes</b> to review the plan and ship.'}</li></ol>
+   <p class="muted">Shortcuts: <kbd>Ctrl K</kbd> add · <kbd>Delete</kbd> remove · <kbd>Ctrl Z</kbd> undo${CLOUD.on ? ' · <kbd>Ctrl S</kbd> save' : ''}</p>
+   <button class="btn pri sm" data-sh="help-close">Got it</button>`;
+  document.body.appendChild(el);
+  if (auto) try { localStorage.setItem('bny_help_seen', '1'); } catch {}
+}
+function closeHelp() { $('helppop')?.remove(); }
+
+// ---------- cloud conversion lives in Settings, behind a preview and a confirmation
+function convertPreview(to) {
+  const V = vis(), ok = [], miss = [];
+  for (const n of V) { const e = E(n); if (!e) continue; (CAT[to].some(x => x.eq === e.eq) ? ok : miss).push(n); }
+  return { ok, miss };
+}
+function openConvert() {
+  if (!guard('edit')) return;
+  const tiles = Object.entries(CL).filter(([k]) => k !== S.cloud).map(([k, v]) => {
+    const p = convertPreview(k);
+    return `<button class="cv-tile" data-sh="convert:${k}"><i class="cdot" style="--cd:${v.dot}"></i><b>${v.label}</b><small>${p.ok.length} of ${p.ok.length + p.miss.length} resources map${p.miss.length ? `; no equivalent for ${[...new Set(p.miss.map(n => E(n).label))].slice(0, 3).join(', ')}` : ''}</small></button>`;
+  }).join('');
+  openDlg('Convert to another cloud', `<div class="mb"><p class="muted" style="margin-top:0">The whole design is rebuilt with the matching services of the new cloud, then Bunyaad applies its safe automatic fixes.
+   Resources without an equivalent are remembered and come back if you convert back. You can undo with <kbd>Ctrl Z</kbd>.</p><div class="cv-grid">${tiles}</div></div>`);
+}
+async function doConvert(to) {
+  closeDlg();
+  const before = POL.length;
+  convert(to);
+  POL = policies();
+  const fx = POL.filter(fixable);
+  for (const p of fx) p.fix();
+  POL = policies();
+  render();
+  toast(`Converted to ${CL[to].label}: ${S.nodes.length} resources${fx.length ? `, ${fx.length} automatic fixes applied` : ''}`);
+  if (CLOUD.on && CLOUD.project) {
+    const r = await act(() => api('PATCH', projUrl(''), { cloud: to, region: S.region[to] || CL[to].def }));
+    if (r) { CLOUD.project = r.project; await saveProject(`Converted to ${CL[to].label}`); }
+  }
+  void before;
+}
+
+// ---------- Code page: all generated files, full width
+CPAGES.code = function () {
+  const F = files(), names = Object.keys(F);
+  if (!F[S.file]) S.file = names[0];
+  const lines = F[S.file].split('\n').length;
+  $('main').innerHTML = `<div class="codepg"><aside class="cp-files"><div class="cp-h">Files</div>${names.map(k => `<button class="cp-f" data-f="${k}"${k === S.file ? ' aria-current="true"' : ''}><span class="mono">${esc(k)}</span><small>${F[k].split('\n').length}</small></button>`).join('')}
+   <div class="cp-note">${S.engine === 'opentofu' ? 'OpenTofu' : 'Terraform'} · change in Settings. Edit the design and this code updates.</div></aside>
+   <section class="cp-main"><div class="cp-bar"><span class="mono">${esc(S.file)}</span><small class="muted">${lines} lines</small><span class="grow"></span>
+    <button class="btn sm" id="copy">Copy</button><button class="btn sm" data-sh="dlfile">Download file</button><button class="btn sm pri" data-sh="dlzip">Download all (.zip)</button></div>
+   <pre class="code cp-code">${hl(F[S.file], S.file.endsWith('.md'))}</pre></section></div>`;
+};
+
+// Minimal ZIP writer (stored, no compression): enough for a folder of text files.
+function zipFiles(F) {
+  const enc = new TextEncoder(), parts = [], dir = [];
+  const crcT = (() => { const t = []; for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
+  const crc = b => { let c = 0xffffffff; for (const x of b) c = crcT[(c ^ x) & 255] ^ (c >>> 8); return (c ^ 0xffffffff) >>> 0; };
+  const le = (n, w) => { const a = new Uint8Array(w); for (let i = 0; i < w; i++) a[i] = (n >>> (8 * i)) & 255; return a; };
+  let off = 0;
+  for (const [name, text] of Object.entries(F)) {
+    const nb = enc.encode(name), db = enc.encode(text), c = crc(db);
+    const head = [le(0x04034b50, 4), le(20, 2), le(0x0800, 2), le(0, 2), le(0, 2), le(0x21, 2), le(c, 4), le(db.length, 4), le(db.length, 4), le(nb.length, 2), le(0, 2), nb];
+    const cd = [le(0x02014b50, 4), le(20, 2), le(20, 2), le(0x0800, 2), le(0, 2), le(0, 2), le(0x21, 2), le(c, 4), le(db.length, 4), le(db.length, 4), le(nb.length, 2), le(0, 2), le(0, 2), le(0, 2), le(0, 2), le(0, 4), le(off, 4), nb];
+    for (const p of head) { parts.push(p); off += p.length; } parts.push(db); off += db.length; dir.push(...cd);
+  }
+  const dsz = dir.reduce((s, p) => s + p.length, 0), n = Object.keys(F).length;
+  return new Blob([...parts, ...dir, le(0x06054b50, 4), le(0, 2), le(0, 2), le(n, 2), le(n, 2), le(dsz, 4), le(off, 4), le(0, 2)], { type: 'application/zip' });
+}
+function saveBlob(blob, name) { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 500); }
+
+// ---------- Overview: the project at a glance
+function pOverview() {
+  const t = total(S.env), B = S.proj.budget, sc = score(), hi = sevCount('high'), me = sevCount('med'), lo = sevCount('low');
+  const grade = sc >= 90 ? 'A' : sc >= 80 ? 'B' : sc >= 65 ? 'C' : sc >= 50 ? 'D' : 'F';
+  const gcol = sc >= 80 ? 'var(--ok)' : sc >= 65 ? 'var(--warn)' : 'var(--crit)';
+  const D = planDiff(), nc = nChanges(D), V = vis();
+  const rows = S.nodes.map(n => [n, price(n)]).filter(r => r[1] > 0).sort((a, b) => b[1] - a[1]);
+  const byCat = {}; for (const [n, p] of rows) { const c = E(n)?.cat || 'other'; byCat[c] = (byCat[c] || 0) + p; }
+  const cats = Object.entries(byCat).sort((a, b) => b[1] - a[1]).slice(0, 6), cmax = Math.max(1, ...cats.map(c => c[1]));
+  const fixGain = Math.min(100, sc + 15 * hi) - sc;
+  const top = POL.slice().sort((a, b) => ({ high: 0, med: 1, low: 2 })[a.sev] - ({ high: 0, med: 1, low: 2 })[b.sev]).slice(0, 4);
+  const R = 2 * Math.PI * 34, dash = (sc / 100) * R;
+  const envRun = e => (CLOUD.runs || []).find(r => r.environment === e);
+  const runPill = r => !r ? '<span class="pill">no runs yet</span>' : `<span class="pill ${r.status === 'succeeded' ? 'g' : r.status === 'failed' ? 'h' : 'm'}">${esc(r.kind)} ${esc(r.status.replace('_', ' '))}</span>`;
+  if (CLOUD.on && CLOUD.project && !CLOUD.runsLoaded) { CLOUD.runsLoaded = true; loadRuns(); }
+  if (CLOUD.on && CLOUD.project && !CLOUD.versions) { CLOUD.versions = []; api('GET', projUrl('/versions')).then(r => { CLOUD.versions = r.versions; if (S.page === 'overview') render(); }).catch(() => {}); }
+  const empty = !S.nodes.length;
+  $('main').innerHTML = `<div class="page dash">
+  <div class="dh"><div><div class="dh-meta"><i class="cdot" style="--cd:${CL[S.cloud].dot}"></i>${CL[S.cloud].label} · ${esc(S.region[S.cloud] || CL[S.cloud].def)} · ${cap(S.env)}${CLOUD.on ? ` · version ${CLOUD.version || 0}${isDirty() ? ' · unsaved changes' : ''}` : ' · demo data'}</div>
+    <h1>${esc(S.proj.name)}</h1></div>
+   <div class="acts"><button class="btn" data-page="design">Open diagram</button>${CLOUD.on ? `<button class="btn pri" data-page="deploy">Review &amp; deploy</button>` : `<button class="btn pri" data-page="changes">Review changes${nc ? ` (${nc})` : ''}</button>`}</div></div>
+  ${empty ? `<div class="card dash-empty"><h2>Start your design</h2><p class="muted">Pick a blueprint, describe what you need in one sentence, or add services one by one. Code, price and checks appear as you go.</p>
+    <div class="acts"><button class="btn pri" data-page="design">Open the diagram</button><button class="btn" data-sh="cmd">Add a service</button></div></div>` : ''}
+  <div class="dgrid">
+   <div class="card dk health"><div class="ring"><svg viewBox="0 0 80 80" width="88" height="88" aria-hidden="true"><circle cx="40" cy="40" r="34" fill="none" stroke="var(--soft2)" stroke-width="8"/><circle cx="40" cy="40" r="34" fill="none" stroke="${gcol}" stroke-width="8" stroke-linecap="round" stroke-dasharray="${dash} ${R}" transform="rotate(-90 40 40)"/></svg><div class="ring-v"><b${sc >= 100 ? ' style="font-size:19px"' : ''}>${sc}</b><small>/100</small></div></div>
+    <div><div class="dk-l">Health</div><div class="dk-v">Grade ${grade}</div><div class="dk-s">${hi ? `Fix ${hi} high issue${hi > 1 ? 's' : ''} to gain ${fixGain} points` : POL.length ? 'No high issues. Medium ones are next.' : 'No issues found.'}</div></div></div>
+   <button class="card dk" data-page="security"><div class="dk-l">Open issues</div><div class="dk-v">${POL.length}</div><div class="sevs"><span class="pill h">${hi} high</span><span class="pill m">${me} medium</span><span class="pill">${lo} low</span></div></button>
+   <button class="card dk" data-page="cost"><div class="dk-l">Monthly cost · ${S.env}</div><div class="dk-v">${money(t)}</div>${B ? `<div class="bar"><i style="width:${Math.min(100, t / B * 100)}%;background:${t > B ? 'var(--crit)' : 'var(--acc)'}"></i></div><div class="dk-s">${t > B ? `${money(t - B)} over` : `${Math.round(t / B * 100)}% of`} the ${money(B)} budget</div>` : '<div class="dk-s">No budget set</div>'}</button>
+   <button class="card dk" data-page="${CLOUD.on ? 'design' : 'changes'}"><div class="dk-l">${CLOUD.on ? 'Resources' : 'Pending changes'}</div><div class="dk-v">${CLOUD.on ? V.length : nc}</div><div class="dk-s">${CLOUD.on ? `${Object.keys(byCat).length} kinds of service` : `${D.add.length} add · ${D.upd.length} change · ${D.del.length} remove`}</div></button>
+  </div>
+  <div class="dgrid2">
+   <div class="card"><div class="hd"><div><h2>Fix these first</h2><small>Highest impact first. One click applies the suggested fix.</small></div><button class="btn sm ghost" data-page="security">All ${POL.length}</button></div>
+    <div class="bd">${top.map(p => `<div class="fix"><span class="pill ${p.sev === 'high' ? 'h' : p.sev === 'med' ? 'm' : ''}">${p.sev === 'med' ? 'medium' : p.sev}</span><div><b>${esc(p.text)}</b><small>${esc(p.area || '')}</small></div><button class="btn sm" data-act="fixpol:${POL.indexOf(p)}">${esc(p.fl)}</button></div>`).join('') || '<div class="empty">Nothing to fix. Nice work.</div>'}</div></div>
+   <button class="card mini" data-page="design" aria-label="Open the diagram"><div class="hd"><div><h2>Architecture</h2><small>${V.length} resources · click to open</small></div></div><div class="bd">${miniMap()}</div></button>
+  </div>
+  <div class="dgrid2">
+   <div class="card"><div class="hd"><div><h2>Cost by service</h2><small>Estimated monthly cost in ${S.env}, USD</small></div><button class="btn sm ghost" data-page="cost">Details</button></div>
+    <div class="bd">${cats.map(([c, v]) => `<div class="cb"><span>${esc((CATS[c] || [c])[0])}</span><div class="cb-t"><i style="width:${v / cmax * 100}%"></i></div><b>${money(v)}</b></div>`).join('') || '<div class="empty">No paid resources yet.</div>'}</div></div>
+   ${CLOUD.on ? `<div class="card"><div class="hd"><div><h2>Environments</h2><small>Last run in each environment</small></div><button class="btn sm ghost" data-page="deploy">Deploy</button></div>
+    <div class="bd">${(CLOUD.envs || []).map(e => { const r = envRun(e.name); return `<div class="envrow"><i class="edot e-${esc(e.name)}"></i><b>${esc(cap(e.name))}</b><span class="grow"></span>${runPill(r)}<small class="muted">${r ? when(r.created_at) : ''}</small></div>`; }).join('')}
+    <h3 class="sub">Recent versions</h3>${(CLOUD.versions || []).slice(0, 4).map(v => `<div class="envrow"><span class="mono">v${v.version}</span><span>${esc(v.message || 'Saved')}</span><span class="grow"></span><small class="muted">${esc(v.author || '')} · ${when(v.created_at)}</small></div>`).join('') || '<p class="muted">Not saved yet.</p>'}</div></div>`
+    : `<div class="card"><div class="hd"><div><h2>Recent activity</h2><small>Who changed what</small></div><button class="btn sm ghost" data-page="activity">All</button></div><div class="bd">${S.activity.slice(0, 5).map(a => `<div class="envrow"><b>${esc(a.who)}</b><span>${esc(a.what)}</span><span class="grow"></span><small class="muted">${esc(a.t)}</small></div>`).join('')}</div></div>`}
+  </div></div>`;
+}
+
+// Small picture of the board: one rounded box per resource at its position.
+function miniMap() {
+  const V = vis().filter(n => n.x != null && n.y != null);
+  if (!V.length) return '<div class="empty">The board is empty.</div>';
+  const xs = V.map(n => n.x), ys = V.map(n => n.y), x0 = Math.min(...xs), y0b = Math.min(...ys);
+  const w = Math.max(...xs) - x0 + 180, h = Math.max(...ys) - y0b + 60;
+  const lines = [];
+  for (const n of V) for (const m of refsOf(n)) if (m.x != null && !isJ(m)) lines.push(`<line x1="${n.x + 80}" y1="${n.y + 22}" x2="${m.x + 80}" y2="${m.y + 22}"/>`);
+  for (const j of S.nodes.filter(isJ)) { const [A, B] = endsOf(j); for (const a of A) for (const b of B) if (a.x != null && b.x != null) lines.push(`<line x1="${a.x + 80}" y1="${a.y + 22}" x2="${b.x + 80}" y2="${b.y + 22}" stroke-dasharray="6 5"/>`); }
+  const col = { net: '#2E90FA', cmp: '#F79009', ctr: '#12B76A', srv: '#9E77ED', sto: '#16B364', db: '#6172F3', msg: '#EAAA08', sec: '#F04438', mon: '#667085', ai: '#0BA5EC' };
+  return `<svg class="mm" viewBox="${x0 - 20} ${y0b - 20} ${w + 40} ${h + 40}" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Diagram preview"><g stroke="var(--mute)" stroke-opacity=".45" stroke-width="2">${lines.join('')}</g>${V.map(n => {
+    const c = col[E(n)?.cat] || '#98A2B3';
+    return `<g><rect x="${n.x}" y="${n.y}" width="160" height="44" rx="9" fill="var(--bg)" stroke="var(--line)" stroke-width="2"/><rect x="${n.x + 10}" y="${n.y + 11}" width="22" height="22" rx="6" fill="${c}" opacity=".85"/><rect x="${n.x + 42}" y="${n.y + 15}" width="${Math.min(100, 8 * n.name.length)}" height="7" rx="3" fill="var(--ink)" opacity=".55"/><rect x="${n.x + 42}" y="${n.y + 27}" width="60" height="5" rx="2.5" fill="var(--mute)" opacity=".4"/></g>`;
+  }).join('')}</svg>`;
+}
+
+// ---------- events for the shell
+document.addEventListener('click', e => {
+  const b = e.target.closest('[data-sh]');
+  if (!b) {
+    if ($('helppop') && !e.target.closest('#helppop')) closeHelp();
+    // leaving a project for the list: save first so nothing is lost
+    const pg = e.target.closest('[data-page="projects"]');
+    if (pg && CLOUD.on && isDirty()) { e.preventDefault(); e.stopPropagation(); saveProject('Saved before leaving').then(r => { if (r) { S.page = 'projects'; CLOUD.project = null; loadOrg().then(render); } }); }
+    else if (pg && CLOUD.on && CLOUD.project) { CLOUD.project = null; try { sessionStorage.removeItem('bny_project'); } catch {} loadOrg().then(render); }
+    return;
+  }
+  e.preventDefault(); e.stopPropagation();
+  const a = b.dataset.sh;
+  if (a === 'help') $('helppop') ? closeHelp() : showHelp();
+  else if (a === 'help-close') closeHelp();
+  else if (a === 'cmd') { if (S.page !== 'design') { S.page = 'design'; render(); } openCmd(); }
+  else if (a === 'convert-open') openConvert();
+  else if (a.startsWith('convert:')) doConvert(a.slice(8));
+  else if (a === 'dlfile') saveBlob(new Blob([files()[S.file]], { type: 'text/plain' }), S.file.split('/').pop());
+  else if (a === 'dlzip') saveBlob(zipFiles(files()), `${(S.proj.name || 'bunyaad').replace(/[^\w.-]+/g, '-')}-${S.env}.zip`);
+}, true);
+
+document.addEventListener('change', e => {
+  if (e.target.id === 'envsel') { S.env = e.target.value; render(); }
+});
+document.addEventListener('keydown', e => { if (e.key === 'Escape') closeHelp(); });
+
+// Settings: the cloud provider section, with the convert flow.
+function pSettings() {
+  pSettingsCore();
+  const card = document.createElement('div');
+  card.className = 'card'; card.style.marginBottom = '14px';
+  card.innerHTML = `<div class="hd"><div><h2>Cloud provider</h2><small>This project is on <b>${CL[S.cloud].label}</b> in ${esc(S.region[S.cloud] || CL[S.cloud].def)}.</small></div>
+    <button class="btn" data-sh="convert-open"${can('edit') ? '' : ' disabled'}>Convert to another cloud…</button></div>`;
+  const page = $('main').querySelector('.page'), head = page?.querySelector('.ph');
+  if (head) head.after(card);
+}
+
+function maybeHelp() {
+  let seen = false; try { seen = !!localStorage.getItem('bny_help_seen'); } catch {}
+  if (!seen && !$('helppop')) setTimeout(() => { if (S.page === 'design') showHelp(true); }, 400);
+}
+
+// ---------- in the cloud app these pages show real data instead of the demo's samples
+function pChanges() {
+  if (!CLOUD.on) return pChangesCore();
+  const D = planDiff(), nc = nChanges(D), row = (sym, cls, n, what) => `<div class="li" style="grid-template-columns:24px minmax(0,1fr) auto"><b class="${cls}" style="text-align:center">${sym}</b><p><span class="mono">${esc(tf(n.type))}.${esc(n.name.replace(/-/g, '_'))}</span><small>${esc(E(n)?.label || '')}</small></p><small class="muted">${what}</small></div>`;
+  $('main').innerHTML = `<div class="page">${pageHead('Changes', `What changed on the board since version ${CLOUD.version || 0}. Save to keep it, then open a pull request or run a plan.`,
+    `<button class="btn" data-cl="save"${nc ? '' : ' disabled'}>Save as version ${(CLOUD.version || 0) + 1}</button><button class="btn pri" data-page="deploy">Pull request &amp; runs</button>`)}
+   <div class="grid g4" style="margin-bottom:14px"><div class="card kpi"><div class="l">To add</div><div class="v dn">+${D.add.length}</div></div><div class="card kpi"><div class="l">To change</div><div class="v">~${D.upd.length}</div></div><div class="card kpi"><div class="l">To remove</div><div class="v up">−${D.del.length}</div></div><div class="card kpi"><div class="l">Checks</div><div class="v">${sevCount('high')}</div><div class="s">high-severity issues</div></div></div>
+   <div class="card"><div class="hd"><div><h2>Changed resources</h2><small>${nc ? `${nc} unsaved change${nc > 1 ? 's' : ''}` : 'Everything on the board is saved.'}</small></div></div><div class="bd"><div class="list">
+   ${D.add.map(n => row('+', 'dn', n, 'new')).join('')}${D.upd.map(n => row('~', '', n, 'settings changed')).join('')}${D.del.map(n => row('−', 'up', n, 'removed')).join('') || (nc ? '' : '<div class="empty">No changes since the last save.</div>')}
+   </div></div></div></div>`;
+}
+
+function pDrift() {
+  pDriftCore();
+  if (!CLOUD.on) return;
+  const page = $('main').querySelector('.page');
+  page.querySelector('#scan')?.remove();
+  page.querySelector('.banner.warn')?.remove();
+  page.querySelector('.grid.g2')?.remove();            // the demo's sample scan
+  if (CLOUD.project && !CLOUD.runsLoaded) { CLOUD.runsLoaded = true; loadRuns(); }
+  const runs = (CLOUD.runs || []).filter(r => r.kind === 'drift');
+  const card = document.createElement('div');
+  card.className = 'card'; card.style.marginBottom = '14px';
+  card.innerHTML = `<div class="hd"><div><h2>Drift checks</h2><small>A read-only plan compares the live cloud with your saved state. Schedule it per environment in Deploy.</small></div>
+   <span>${(CLOUD.envs || []).map(e => `<button class="btn sm" data-cl="run" data-env="${esc(e.name)}" data-kind="drift">Check ${esc(e.name)}</button>`).join(' ')}</span></div>
+   <div class="bd scrollx"><table class="tbl"><thead><tr><th>When</th><th>Environment</th><th>Result</th><th></th></tr></thead><tbody>
+   ${runs.map(r => `<tr><td>${when(r.created_at)}</td><td>${esc(r.environment)}</td><td>${r.status === 'succeeded' ? (r.summary?.drift ? '<span class="pill h">Drift found</span>' : '<span class="pill g">No drift</span>') : `<span class="pill m">${esc(r.status.replace('_', ' '))}</span>`}</td><td><button class="btn sm" data-page="deploy">Logs</button></td></tr>`).join('') || '<tr><td colspan="4" class="muted">No drift checks yet. Apply once, then check.</td></tr>'}
+   </tbody></table></div>`;
+  page.querySelector('.ph').after(card);
+}
+
+function pActivity() {
+  if (!CLOUD.on) return pActivityCore();
+  const admin = ['owner', 'admin'].includes(CLOUD.info?.role);
+  if (admin && !CLOUD.audit) api('GET', orgUrl('/audit')).then(r => { CLOUD.audit = r.events; if (S.page === 'activity') render(); }).catch(() => { CLOUD.audit = []; });
+  const pid = CLOUD.project?.id;
+  const ev = (CLOUD.audit || []).filter(a => !pid || a.target_id === pid || a.meta?.project === pid || ['run', 'environment', 'variable'].includes(a.target_type));
+  $('main').innerHTML = `<div class="page">${pageHead('Activity', 'Who changed what, and when. Recorded on the server; nobody can edit or delete it.', admin ? `<a class="btn" href="${orgUrl('/audit?format=csv')}">Export CSV</a>` : '')}
+   <div class="card"><div class="bd scrollx">${admin ? `<table class="tbl"><thead><tr><th>When</th><th>Who</th><th>What</th><th>Details</th></tr></thead><tbody>
+   ${ev.slice(0, 200).map(a => `<tr><td style="white-space:nowrap">${when(a.at)}</td><td>${esc(a.actor || a.actor_kind)}</td><td class="mono" style="font-size:12.5px">${esc(a.action)}</td><td class="muted">${esc(Object.entries(a.meta || {}).map(([k, v]) => `${k}: ${typeof v === 'object' ? JSON.stringify(v) : v}`).join(' · ').slice(0, 140))}</td></tr>`).join('') || '<tr><td colspan="4" class="muted">Nothing recorded yet.</td></tr>'}
+   </tbody></table>` : '<div class="empty">Only owners and admins can see the activity log.</div>'}</div></div></div>`;
+}
+
 // ---------- boot ----------
 seedActivity();
 {const its=TPL.web.items;build(its);applyLinks(TPL.web.links);placeNew();autoLayout();S.deployed=snapObj();const web=S.nodes.find(n=>E(n).eq==='vm');const a=sizing(web);if(a)web.v[a.p]='t3.medium';const ses=addNode('aws_elasticache_cluster',{name:'sessions'});const csg=addNode('aws_elasticache_subnet_group',{name:'cache-subnets'});setRef(ses,A_(ses,'subnet_group_name'),csg,true);placeNew();S.hist=[]}
-window.BNY={S,IDX,CAT,ARCH,addNode,connOptions,applyOpt,createJoin,files,policies,vis,isJ,E,endsOf,prune,render,placeNew,tf,refR,refList,refsOf,A_,PRICE,priceSrc,setLive:j=>{LIVE=j;LIVEKEY='';render()}};
+window.BNY={convert,S,IDX,CAT,ARCH,addNode,connOptions,applyOpt,createJoin,files,policies,vis,isJ,E,endsOf,prune,render,placeNew,tf,refR,refList,refsOf,A_,PRICE,priceSrc,setLive:j=>{LIVE=j;LIVEKEY='';render()}};
 render();loadLivePrices();cloudBoot();
 }
 </script>

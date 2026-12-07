@@ -78,7 +78,7 @@ export default async function routes(app: FastifyInstance) {
     const o = await requireOrg(req, 'developer');
     const id = projectParam(req); tokenProjectGuard(req, id);
     const b = z.object({
-      name: z.string().trim().min(1).max(80).optional(), region: z.string().max(40).optional(),
+      name: z.string().trim().min(1).max(80).optional(), region: z.string().max(40).optional(), cloud: Cloud.optional(),
       git_repo: z.string().regex(/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/).nullable().optional(),
       git_branch: z.string().max(100).regex(/^[A-Za-z0-9._\/-]+$/).optional(),
       git_path: z.string().max(200).regex(/^[A-Za-z0-9._\/-]*$/).refine(s => !s.includes('..')).optional(),

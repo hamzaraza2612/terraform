@@ -1,4 +1,13 @@
 from pathlib import Path
+
+def _go(pg, p):
+    loc = pg.locator(f'[data-page={p}]:visible')
+    if loc.count(): loc.first.click()
+    else: pg.evaluate(f"()=>{{BNY.S.page='{p}';BNY.render()}}")
+def _cloud(pg, c):
+    pg.evaluate("c=>BNY.convert(c)", c)
+def _env(pg, e):
+    pg.select_option('#envsel', e)
 APP=(Path(__file__).resolve().parent.parent/'index.html').as_uri()
 import re, json
 from playwright.sync_api import sync_playwright
@@ -56,7 +65,7 @@ with sync_playwright() as p:
     print('stats',json.dumps(stats,indent=0)[:1500])
     # ---- 5. UI: template wiring, labels, inspector, connect, cascade
     pg.goto(APP);pg.wait_for_timeout(500)
-    pg.click('[data-page=design]');pg.wait_for_timeout(300)
+    _go(pg,'design');pg.wait_for_timeout(300)
     labels=pg.evaluate("[...document.querySelectorAll('.elab')].map(x=>x.textContent)")
     chk({'LB listener','Register target','Route table association'}<=set(labels),'template labels '+str(labels))
     F=pg.evaluate("BNY.files()");validate(F,'aws web template')
@@ -82,18 +91,18 @@ with sync_playwright() as p:
     chk(len(opts)>3,'addconn options '+str(opts[:5]))
     # convert all clouds and back
     for c in ['azure','gcp','oci','do','aws']:
-        pg.click(f'[data-c={c}]');pg.wait_for_timeout(250)
+        _cloud(pg,c);pg.wait_for_timeout(250)
         validate(pg.evaluate("BNY.files()"),f'convert->{c}')
     labels=pg.evaluate("[...document.querySelectorAll('.elab')].map(x=>x.textContent)")
     chk('LB listener' in labels,'round-trip kept listener '+str(labels))
     # import with references
-    pg.click('[data-page=drift]');pg.fill('#hcl','resource "aws_vpc" "core" {\n  cidr_block = "10.1.0.0/16"\n}\n\nresource "aws_subnet" "app" {\n  vpc_id     = aws_vpc.core.id\n  cidr_block = "10.1.1.0/24"\n}\n\nresource "aws_instance" "api" {\n  subnet_id = aws_subnet.app.id\n}\n\nresource "aws_ebs_volume" "data" {\n  size = 50\n}\n\nresource "aws_volume_attachment" "data_api" {\n  device_name = "/dev/sdf"\n  volume_id   = aws_ebs_volume.data.id\n  instance_id = aws_instance.api.id\n}')
+    _go(pg,'drift');pg.fill('#hcl','resource "aws_vpc" "core" {\n  cidr_block = "10.1.0.0/16"\n}\n\nresource "aws_subnet" "app" {\n  vpc_id     = aws_vpc.core.id\n  cidr_block = "10.1.1.0/24"\n}\n\nresource "aws_instance" "api" {\n  subnet_id = aws_subnet.app.id\n}\n\nresource "aws_ebs_volume" "data" {\n  size = 50\n}\n\nresource "aws_volume_attachment" "data_api" {\n  device_name = "/dev/sdf"\n  volume_id   = aws_ebs_volume.data.id\n  instance_id = aws_instance.api.id\n}')
     pg.click('#imp');pg.wait_for_timeout(200)
     m=pg.evaluate("BNY.files()['main.tf']")
     chk('subnet_id                   = aws_subnet.app.id' in m or re.search(r'subnet_id\s+= aws_subnet\.app\.id',m),'import kept subnet ref')
     chk(re.search(r'volume_id\s+= aws_ebs_volume\.data\.id',m) is not None,'import kept attachment refs')
     # catalog page all clouds
-    pg.click('[data-page=catalog]')
+    _go(pg,'catalog')
     for c in ['aws','azure','gcp','oci','do']:
         pg.click(f'[data-catc={c}]');pg.wait_for_timeout(100)
         chk('Connection types' in pg.inner_text('main'),'catalog '+c)
@@ -101,7 +110,7 @@ with sync_playwright() as p:
     # mobile overflow on all pages
     pg.set_viewport_size({'width':390,'height':844})
     for P in ['overview','design','changes','security','cost','drift','modules','catalog','activity','settings']:
-        pg.click(f'[data-page={P}]');pg.wait_for_timeout(120)
+        _go(pg,P);pg.wait_for_timeout(120)
         ov=pg.evaluate("document.documentElement.scrollWidth-window.innerWidth");chk(ov<=1,f'mobile overflow {ov} on {P}')
     chk(not errs,'runtime errors '+str(errs[:3]))
     print('FAILS',len(fails));print('\n'.join(fails[:60]))
