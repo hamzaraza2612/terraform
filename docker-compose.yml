@@ -24,6 +24,7 @@ services:
     environment:
       DATABASE_URL: postgres://bunyaad:${DB_PASSWORD}@db:5432/bunyaad
       APP_DATABASE_URL: postgres://bunyaad_app:${APP_DB_PASSWORD}@db:5432/bunyaad
+      PORT: "8080"                         # inside the container; PORT in .env only picks the port on your machine
     ports:
       - "${PORT:-8080}:8080"
     depends_on:
