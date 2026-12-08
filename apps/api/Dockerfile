@@ -25,6 +25,7 @@ COPY apps/api/package.json ./
 COPY apps/api/migrations ./migrations
 COPY --from=web /app/index.html /app/web/index.html
 COPY legal /app/web/legal
+COPY fonts /app/web/fonts
 # CA bundle for TLS to Amazon RDS (used when DB_SSL_CA points at it)
 ADD --chmod=644 https://truststore.pki.rds.amazonaws.com/global/global-bundle.pem /app/rds-ca.pem
 USER node

@@ -31,11 +31,15 @@ async function cloudBoot() {
   await cloudStart(me);
 }
 
+// Project settings a new SaaS project starts with: no invented owner, cost center or budget.
+const PROJ_BLANK = { owner: '', cc: '', budget: 0, maxcost: 0, rightsize: true, block: true, approvals: 1, geo: 'any' };
+
 async function cloudStart(me) {
   CLOUD.on = true; CLOUD.me = me;
   hideAuth();
   // the cloud app shows only real data: drop the demo's sample history, scans and modules
   S.prs = []; S.activity = []; S.scan = null; S.modules = []; S.nodes = []; S.proj.name = '';
+  Object.assign(S.proj, PROJ_BLANK); for (const k in S.integ) S.integ[k] = false; S.env = 'dev';
   const q = new URLSearchParams(location.search);
   if (q.get('invite')) { const r = await act(() => api('POST', '/api/invites/accept', { token: q.get('invite') }), 'Invitation accepted'); if (r) { CLOUD.me = r; CLOUD.org = r.orgs.find(o => o.id === r.org_id); } }
   CLOUD.org = CLOUD.org || CLOUD.me.orgs.find(o => o.id === (q.get('org') || localStorage.getItem('bny_org'))) || CLOUD.me.orgs[0];
@@ -95,6 +99,7 @@ async function openProject(id, quiet, page) {
     const r = await api('GET', orgUrl(`/projects/${id}`));
     CLOUD.project = r.project; CLOUD.envs = r.environments; CLOUD.runs = []; CLOUD.run = null; CLOUD.vars = null; CLOUD.runsLoaded = false; CLOUD.prUrl = null; CLOUD.versions = null; CLOUD.audit = null;
     const g = r.latest?.graph;
+    Object.assign(S.proj, PROJ_BLANK); S.env = 'dev';
     if (g && g.nodes) { S.cloud = g.cloud || r.project.cloud; S.nodes = g.nodes; S.seq = Math.max(1, g.seq || 1); if (g.region) S.region[S.cloud] = g.region; if (g.proj) Object.assign(S.proj, g.proj); }
     else { S.cloud = r.project.cloud; S.nodes = []; S.region[S.cloud] = r.project.region; }
     S.proj.name = r.project.name; S.sel = null; S.hist = [];
@@ -108,7 +113,7 @@ async function openProject(id, quiet, page) {
 
 async function saveProject(message) {
   if (!CLOUD.project) return toast('Open or create a project first');
-  const graph = { nodes: S.nodes, cloud: S.cloud, seq: S.seq, region: S.region[S.cloud], proj: { owner: S.proj.owner, cc: S.proj.cc, budget: S.proj.budget } };
+  const graph = { nodes: S.nodes, cloud: S.cloud, seq: S.seq, region: S.region[S.cloud], proj: Object.fromEntries(Object.keys(PROJ_BLANK).map(k => [k, S.proj[k]])) };
   const r = await act(() => api('POST', projUrl('/versions'), { graph, files: files(), cost_month: Math.round(total('prod') * 100) / 100,
     message: message || '', base_version: CLOUD.version }));
   if (r) { CLOUD.version = r.version.version; CLOUD.saved = snapObj(); CLOUD.versions = null; toast(`Saved as version ${CLOUD.version}`); render(); }

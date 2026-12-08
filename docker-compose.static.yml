@@ -1,6 +1,6 @@
 services:
   bunyaad:
-    build: .
+    build: { context: ., dockerfile: Dockerfile.static }
     image: bunyaad-studio:latest
     container_name: bunyaad-studio
     ports:

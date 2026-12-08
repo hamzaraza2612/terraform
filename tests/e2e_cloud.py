@@ -11,7 +11,10 @@ API = ROOT / "apps" / "api"
 DB = os.environ.get("E2E_DB", "postgres://postgres@localhost/bunyaad_e2e?host=/tmp/pg&port=5433")
 PORT = 18181
 BASE = f"http://127.0.0.1:{PORT}"
-env = {**os.environ, "DATABASE_URL": DB, "APP_DATABASE_URL": DB.replace("postgres@", "bunyaad_app:bunyaad_app@"),
+from urllib.parse import urlsplit, urlunsplit
+_u = urlsplit(DB)
+APP_DB = urlunsplit(_u._replace(netloc="bunyaad_app:bunyaad_app@" + _u.netloc.split("@", 1)[-1]))
+env = {**os.environ, "DATABASE_URL": DB, "APP_DATABASE_URL": APP_DB,
        "PUBLIC_URL": BASE, "PORT": str(PORT), "RUNNER_MODE": "local", "AUTH_RATE_LIMIT": "1000",
        "RUNNER_WORKDIR": "/tmp/bunyaad-e2e-runs", "WEB_DIR": str(ROOT) + "/", "PRICING_ENABLED": "false"}
 admin = DB.replace("/bunyaad_e2e", "/postgres")
@@ -44,8 +47,9 @@ try:
     with sync_playwright() as p:
         b = p.chromium.launch()
         ctx = b.new_context(viewport={"width": 1440, "height": 900}, bypass_csp=True, accept_downloads=True)
-        pg = ctx.new_page(); errs = []
+        pg = ctx.new_page(); errs = []; requests = []
         pg.on("pageerror", lambda e: errs.append(str(e)))
+        pg.on("request", lambda r: requests.append(r.url))
 
         # ---- sign in screen
         pg.goto(BASE + "/"); pg.wait_for_selector("#auth:not([hidden])", timeout=10000)
@@ -73,6 +77,9 @@ try:
         ok("help popup shows on the first visit", pg.is_visible("#helppop"))
         pg.click("#helppop .btn.pri"); ok("help popup closes", not pg.is_visible("#helppop"))
         ok("no side panel when nothing is selected", not pg.is_visible("#insp"))
+        eb = pg.evaluate("(()=>{const e=document.querySelector('#design .stage>.emptyb>div');if(!e)return null;const r=e.getBoundingClientRect();return {w:r.width,txt:e.textContent}})()")
+        ok("empty board explains how to start, readable and not clipped", bool(eb) and eb["w"] >= 300 and "Blueprints" in eb["txt"], eb)
+        ok("a new project opens on the dev environment, not prod", pg.evaluate("BNY.S.env") == "dev")
 
         # ---- design, save
         pg.evaluate("()=>{for(const t of ['azurerm_virtual_network','azurerm_subnet','azurerm_linux_virtual_machine','azurerm_storage_account']) BNY.addNode(t); BNY.placeNew(); BNY.render()}")
@@ -176,6 +183,26 @@ try:
         mob.click(".pcard >> nth=0"); mob.wait_for_timeout(1500)
         ok("phone: project tabs visible", mob.is_visible(".ptabs"))
         ok("phone: overview has no sideways scroll", no_hscroll(mob))
+
+        # ---- no invented data anywhere in the SaaS, and nothing loaded from third-party hosts
+        BANNED = ["Sara Khan", "Ali Raza", "Hina Malik", "acme", "sample", "simulated", "(demo)", "cc-1042", "platform-team", "vol-legacy"]
+        pid = pg.evaluate("(location.hash.match(/#\\/p\\/([^/]+)/)||[])[1]")
+        seen = {}
+        for page in ["overview", "design", "code", "security", "cost", "changes", "deploy", "drift", "activity", "settings"]:
+            pg.goto(f"{BASE}/#/p/{pid}/{page}"); pg.wait_for_timeout(700)
+            t = pg.inner_text("main")
+            hits = [w for w in BANNED if w.lower() in t.lower()]
+            if hits: seen[page] = hits
+        for page in ["projects", "catalog", "modules", "team", "billing"]:
+            pg.goto(f"{BASE}/#/{page}"); pg.wait_for_timeout(500)
+            hits = [w for w in BANNED if w.lower() in pg.inner_text("main").lower()]
+            if hits: seen[page] = hits
+        ok("no demo people, sample findings or placeholder tags on any page", not seen, seen)
+        ok("generated code has no invented owner or cost-center tags", "cc-1042" not in pg.evaluate("Object.values(BNY.files()).join('')") and "platform-team" not in pg.evaluate("Object.values(BNY.files()).join('')"))
+        ok("no request leaves our own origin (fonts are self-hosted)", not [u for u in requests if not u.startswith(BASE) and not u.startswith("data:") and not u.startswith("blob:")], [u for u in requests if not u.startswith(BASE)][:5])
+        fr = pg.request.get(f"{BASE}/fonts/inter-Regular.woff")
+        ok("self-hosted font is served with a long cache", fr.status == 200 and "immutable" in fr.headers.get("cache-control", ""), (fr.status, fr.headers.get("cache-control")))
+        ok("font route refuses other files", pg.request.get(f"{BASE}/fonts/..%2Fpackage.json").status == 404)
 
         # ---- another tenant sees nothing
         pg2 = b.new_context(bypass_csp=True).new_page()

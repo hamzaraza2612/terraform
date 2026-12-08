@@ -1,5 +1,5 @@
 /* Bunyaad design tokens. The single source for colour, type, space, radius, shadow and motion.
-   Built from the current app palette (Geist, warm-grey ground, one cobalt accent) and reduced to a strict scale.
+   Built from the current app palette (Inter, warm-grey ground, one cobalt accent) and reduced to a strict scale.
    Rule: components use these variables only; no raw hex, px font sizes or radii in component code. */
 
 :root {
@@ -63,8 +63,8 @@
   --cat-ai:        light-dark(#2b6fd6, #82b1ff);
 
   /* ---------- Type ---------- */
-  --font-sans: "Geist", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
-  --font-mono: "Geist Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
 
   /* 7 sizes, plus 11px only for dense canvas tags (node change tags, edge labels). Body is 14. */
   --text-2xs: 11px;  --leading-2xs: 14px;

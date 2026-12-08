@@ -490,3 +490,18 @@ test('pool runner: holds only the pool secret, gets a one-run token, worker refu
   assert.equal(localRunBlocked('local', true), null);
   assert.equal(localRunBlocked('ecs', false), null);
 });
+
+test('production protection: prod approval cannot be switched off; environment responses never carry sealed data', async () => {
+  const u = await signup('prodguard@example.com');
+  const pid = (await u.c.post(`/api/orgs/${u.org}/projects`, { name: 'guard', cloud: 'aws' })).body.project.id;
+  const envs = (await u.c.get(`/api/orgs/${u.org}/projects/${pid}`)).body.environments;
+  const prod = envs.find((e: any) => e.name === 'prod'), dev = envs.find((e: any) => e.name === 'dev');
+  assert.equal(prod.requires_approval, true);
+  const off = await u.c.patch(`/api/orgs/${u.org}/projects/${pid}/environments/${prod.id}`, { requires_approval: false });
+  assert.equal(off.status, 403);
+  assert.equal(off.body.error, 'prod_protected');
+  const on = await u.c.patch(`/api/orgs/${u.org}/projects/${pid}/environments/${dev.id}`, { requires_approval: true });
+  assert.equal(on.status, 200);
+  assert.equal(on.body.environment.requires_approval, true);
+  assert.ok(!('variables_sealed' in on.body.environment) && !('state_lock' in on.body.environment));
+});
