@@ -123,6 +123,7 @@ networks:
     enable_ipv6: false
     driver_opts:
       com.docker.network.bridge.name: bny-jobs0        # scripts/runner-firewall.sh matches this bridge for IPv6
+      com.docker.network.bridge.enable_icc: "false"  # jobs cannot talk to each other (the firewall allows only the API)
     ipam:
       config:
         - subnet: 172.29.0.0/24

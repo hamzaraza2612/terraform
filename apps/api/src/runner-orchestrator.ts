@@ -6,6 +6,7 @@
 // Docker socket, sits on its own network and is removed when the run ends.
 //   BUNYAAD_URL=http://api:8080 RUNNER_POOL_SECRET=... JOB_IMAGE=bunyaad-runner:latest JOB_NETWORK=bunyaad_jobs node dist/runner-orchestrator.js
 import { spawn } from 'node:child_process';
+import { existsSync } from 'node:fs';
 import { hostname } from 'node:os';
 import { fileURLToPath } from 'node:url';
 
@@ -21,10 +22,17 @@ export interface OrchestratorConfig {
   docker?: string;
 }
 
+/** Sysctls that switch IPv6 off inside a job. On a kernel without IPv6 there is nothing to switch off
+ *  (and Docker refuses the sysctl); the canary still checks that a job has no IPv6 address. */
+export function noIpv6(): string[] {
+  return existsSync('/proc/sys/net/ipv6/conf/all/disable_ipv6')
+    ? ['--sysctl', 'net.ipv6.conf.all.disable_ipv6=1', '--sysctl', 'net.ipv6.conf.default.disable_ipv6=1'] : [];
+}
+
 /** The exact `docker run` arguments for one job. The token goes in on stdin: never in argv or the container's env.
  *  Inside, the agent starts as root with four capabilities and runs OpenTofu as uid 1000 (see runner-task.ts). */
 export function jobArgs(c: OrchestratorConfig, runId: string): string[] {
-  return ['run', '--rm', '-i', '--name', `bny-run-${runId.slice(0, 8)}-${Date.now().toString(36)}`,
+  return ['run', '--rm', '-i', '--init', '--name', `bny-run-${runId.slice(0, 8)}-${Date.now().toString(36)}`,
     '--label', 'bunyaad.role=job', '--label', `bunyaad.run=${runId}`,
     '--user', '0:0', '--read-only',
     // exec: provider plugins are downloaded into the workspace and must run; Docker's default is noexec
@@ -33,6 +41,8 @@ export function jobArgs(c: OrchestratorConfig, runId: string): string[] {
     '--security-opt', 'no-new-privileges:true',
     '--pids-limit', String(c.limits.pids), '--memory', c.limits.memory, '--memory-swap', c.limits.memory, '--cpus', c.limits.cpus,
     '--network', c.network, '--stop-timeout', '30',
+    // no IPv6 inside jobs: not even link-local addresses to reach a neighbour on the bridge
+    ...noIpv6(),
     '-e', 'BUNYAAD_URL', '-e', `RUN_TIMEOUT_MIN=${c.limits.timeoutMin}`, '-e', 'HOME=/tmp', '-e', 'JOB_CONTAINER=1',
     c.image, 'node', 'dist/runner-task.js'];
 }
@@ -64,9 +74,15 @@ async function api(c: OrchestratorConfig, path: string, auth: string, body?: obj
 /** Run the network-policy canary (net-probe.ts) in a throwaway container on the job network. */
 export async function verifyPolicy(c: OrchestratorConfig): Promise<{ ok: boolean; problems: string[]; results?: Record<string, string> }> {
   const u = new URL(c.jobApiUrl);
-  const r = await docker(c, ['run', '--rm', '--network', c.network, '--user', '65534:65534', '--read-only', '--cap-drop', 'ALL',
-    '--security-opt', 'no-new-privileges:true', '--pids-limit', '64', '--memory', '128m', '--label', 'bunyaad.role=canary',
-    c.image, 'node', 'dist/net-probe.js', u.hostname, u.port || (u.protocol === 'https:' ? '443' : '80')], undefined, 60e3);
+  const base = ['--network', c.network, '--user', '65534:65534', '--read-only', '--cap-drop', 'ALL', '--security-opt', 'no-new-privileges:true',
+    '--pids-limit', '64', '--memory', '128m', '--label', 'bunyaad.role=canary', ...noIpv6()];
+  // a stand-in for another customer's job: the probe must not be able to reach it
+  const peer = await docker(c, ['run', '-d', '--rm', ...base, c.image, 'node', '-e', "require('net').createServer(s=>s.end()).listen(7070)"], undefined, 30e3);
+  const peerId = peer.out.trim().split('\n').at(-1) ?? '';
+  const ip = peer.code === 0 ? (await docker(c, ['inspect', '-f', '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}', peerId], undefined, 10e3)).out.trim() : '';
+  const r = await docker(c, ['run', '--rm', ...base, c.image, 'node', 'dist/net-probe.js', u.hostname, u.port || (u.protocol === 'https:' ? '443' : '80'), ip || 'none'], undefined, 90e3);
+  if (peerId) await docker(c, ['rm', '-f', peerId], undefined, 15e3);
+  if (!ip) return { ok: false, problems: ['could not start the peer canary on the job network'] };
   try { const j = JSON.parse(r.out.trim().split('\n').filter(l => l.startsWith('{')).at(-1) ?? ''); return { ok: j.ok === true && r.code === 0, problems: j.problems ?? [], results: j.results }; }
   catch { return { ok: false, problems: [`canary did not run: ${r.out.slice(-300)}`] }; }
 }

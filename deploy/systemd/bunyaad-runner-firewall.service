@@ -10,7 +10,7 @@ PartOf=docker.service
 Type=oneshot
 RemainAfterExit=yes
 EnvironmentFile=-/etc/default/bunyaad-runner-firewall
-ExecStart=/opt/bunyaad/scripts/runner-firewall.sh ${JOBS} ${SUBNET} ${BRIDGE}
+ExecStart=/opt/bunyaad/scripts/runner-firewall.sh ${JOBS} ${SUBNET} ${BRIDGE} ${API_IP} ${API_PORT}
 ExecStop=/opt/bunyaad/scripts/runner-firewall.sh --remove
 
 [Install]

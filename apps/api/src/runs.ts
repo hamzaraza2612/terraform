@@ -25,14 +25,19 @@ export async function buildJob(tx: Tx, runId: string): Promise<Job> {
     if (why) throw new HttpError(409, 'plan_invalid', why);
     plan = { b64: unseal(r.org_id, r.plan_sealed).toString('base64'), sha256: r.plan_sha256 };
   }
-  const auth = r.cloud_auth ?? {};
+  // Plan, drift and the plan phase of an apply run customer code before anyone approved anything, so
+  // they get the read-only identity only. The write identity is handed out in the apply phase alone.
+  const phase: 'plan' | 'apply' = r.phase === 'apply' && ['apply', 'destroy'].includes(r.kind) ? 'apply' : 'plan';
+  const sel = identityFor(r.cloud_auth ?? {}, phase);
+  if ('error' in sel) throw new HttpError(409, 'identity_unsafe', sel.error);
+  const auth = sel.auth;
   const audience = auth.gcp_workload_provider ? `//iam.googleapis.com/${auth.gcp_workload_provider}` : AUDIENCE[r.cloud] ?? 'bunyaad';
-  const wantsOidc = Boolean(auth.aws_role_arn || auth.azure_client_id || auth.gcp_workload_provider);
+  const wantsOidc = Boolean(auth.aws_role_arn || auth.azure_client_id || auth.gcp_service_account || auth.gcp_workload_provider);
   return {
     run_id: r.id, kind: r.kind, cloud: r.cloud, files: r.files, cloud_auth: auth, environment: r.env, phase: r.phase, plan,
     variables: Object.fromEntries(Object.entries(readVars(r.org_id, r.variables_sealed)).map(([k, x]) => [k, x])),
     backend: { address: `${config.publicUrl}/api/state/${r.env_id}`, password: await stateToken(r.org_id, r.env_id, r.id, config.runner.timeoutMin + 10) },
-    oidc: wantsOidc ? { audience, token: await runIdentityToken({ orgSlug: r.slug, project: r.project, env: r.env, kind: r.kind, runId: r.id, audience }) } : undefined,
+    oidc: wantsOidc ? { audience, token: await runIdentityToken({ orgSlug: r.slug, project: r.project, env: r.env, kind: r.kind, phase, runId: r.id, audience }) } : undefined,
   };
 }
 
@@ -142,7 +147,25 @@ export async function loadJob(orgId: string, runId: string): Promise<Job> {
       return job;
     });
   } catch (e) {
-    if (e instanceof HttpError && e.code === 'plan_invalid') await failPlan(orgId, runId, e.message);
+    if (e instanceof HttpError && ['plan_invalid', 'identity_unsafe'].includes(e.code)) await failPlan(orgId, runId, e.message);
     throw e;
   }
+}
+
+/** Pick the cloud identity a phase may use. Never falls back to the write identity for plan.
+ *  Returns the auth for that phase only (the other phase's role is not even in the job). */
+export function identityFor(a: Record<string, string>, phase: 'plan' | 'apply'): { auth: Record<string, string> } | { error: string } {
+  const write = Boolean(a.aws_role_arn || a.azure_client_id || a.gcp_service_account);
+  const read = Boolean(a.aws_plan_role_arn || a.azure_plan_client_id || a.gcp_plan_service_account);
+  if (!write && !read) return { auth: {} };                         // no cloud identity configured: runs get none
+  if (phase === 'apply') {
+    const { aws_plan_role_arn, azure_plan_client_id, gcp_plan_service_account, ...w } = a;
+    return { auth: w };
+  }
+  if (!read) return { error: 'This environment has a deploy (write) identity but no read-only plan identity. Plans run customer code before approval, so Bunyaad will not give them write access. Add a plan role in Deploy settings.' };
+  const out: Record<string, string> = {};
+  if (a.aws_plan_role_arn) out.aws_role_arn = a.aws_plan_role_arn;
+  if (a.azure_plan_client_id) Object.assign(out, { azure_client_id: a.azure_plan_client_id, azure_tenant_id: a.azure_tenant_id ?? '', azure_subscription_id: a.azure_subscription_id ?? '' });
+  if (a.gcp_plan_service_account) Object.assign(out, { gcp_workload_provider: a.gcp_workload_provider ?? '', gcp_service_account: a.gcp_plan_service_account });
+  return { auth: out };
 }

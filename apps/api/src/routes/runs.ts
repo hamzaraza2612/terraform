@@ -36,6 +36,11 @@ export default async function routes(app: FastifyInstance) {
       await loadProject(tx, id);
       const env = (await tx.query('SELECT * FROM environments WHERE project_id = $1 AND name = $2', [id, b.environment])).rows[0];
       if (!env) throw new HttpError(404, 'not_found', 'Environment not found');
+      // Oracle and DigitalOcean have no federated (OIDC) identity Bunyaad can scope to a read-only plan
+      // phase, so managed runners cannot run them safely. They work on a self-hosted runner pool.
+      const proj = (await tx.query('SELECT cloud FROM projects WHERE id = $1', [id])).rows[0];
+      if (['oci', 'do'].includes(proj?.cloud) && !env.agent_pool_id && b.kind !== 'plan')
+        throw new HttpError(400, 'unsupported_managed', 'Applies on Oracle Cloud and DigitalOcean need a self-hosted runner: they have no short-lived, read-only identity for managed runs');
       const v = (await tx.query(`SELECT id, version FROM design_versions WHERE project_id = $1 ${b.version ? 'AND version = $2' : ''} ORDER BY version DESC LIMIT 1`,
         b.version ? [id, b.version] : [id])).rows[0];
       if (!v) throw new HttpError(400, 'no_version', 'Save the design first');

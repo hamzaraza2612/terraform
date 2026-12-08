@@ -58,18 +58,24 @@ Read this first when resuming work. The plan is in `REVAMP_ROADMAP.md`, the gaps
 - **Browser test `tests/e2e_plans.py`.** The review dialog layout was fixed for phones, and project tabs no longer overlap on phones.
 - **Bugs found by the new tests:** the tmpfs was `noexec`; libuv chdirs before setuid; chown order without DAC_OVERRIDE.
 
+## Branch `revamp/p0-cross-run` (stacked on PR #6; PR #7)
+- **Job-to-job isolation.** `enable_icc=false`; firewall allows only `API_IP:API_PORT`, rejects the job subnet and all traffic to the job range; the canary checks a real peer listener and other API ports.
+- **Read-only plan identity.** Separate plan and apply identities for AWS, Azure and GCP; OIDC subject and claim carry `phase`; no fallback to the write identity; OCI/DO refused for managed runs. `docs/CLOUD_IDENTITY.md`.
+- **Strict ZIP validation** in `plan-file.ts`.
+- **Cleanup.** Kill and reap every uid 1000 process before reading files (`--init`); fd-based file checks; a run with surviving processes fails and its files are not touched.
+
 ## Test results (local; Postgres 16 and tofu 1.10.7)
 | Suite | Result |
 |---|---|
-| `apps/api npm test` | 26/26 pass on PR #6 (new: plan-file parser hostile inputs); 25/25 on PR #5 (new: plan file plain/encrypted, reviewed plans, concurrent applies, runner tokens, runner termination, orchestrator, FORCE RLS, tenant mutation + pool reuse) |
+| `apps/api npm test` | 27/27 pass on PR #7 (new: cloud identity by phase; 11 hostile ZIP archives); 26/26 on PR #6 (new: plan-file parser hostile inputs); 25/25 on PR #5 (new: plan file plain/encrypted, reviewed plans, concurrent applies, runner tokens, runner termination, orchestrator, FORCE RLS, tenant mutation + pool reuse) |
 | `apps/api tsc --noEmit` | clean |
-| `tests/e2e_cloud.py` | 67/67 pass on `revamp/p0-first-run` (62/62 on the first branch) (new: sample-data sweep, empty board, dev default, no third-party requests, font cache) |
+| `tests/e2e_cloud.py` | 67/67 pass on PR #7 and on `revamp/p0-first-run` (62/62 on the first branch) (new: sample-data sweep, empty board, dev default, no third-party requests, font cache) |
 | `tests/qa.py`, `qa5.py`, `qa_ux.py` | pass |
 | `tests/qa_conn.py` | pass (it failed on `main` locally: the drop point fell outside a zoomed node; fixed, plus a 24 px target check) |
 | `tests/test_pricing.py` | pass |
 | `docker compose config` | valid |
-| `tests/runner_isolation.py` | 44/44 pass with real Docker on PR #6: a malicious provider (plan) and provisioner (apply) cannot read the run token or use any credential on the runner control API; agent environ, memory and stdin unreadable; no claims without the network policy; reboot and runtime rule removal; host, private, metadata, API, IPv6; timeout kill; 2 controls |
-| `tests/e2e_plans.py` | 34/34 pass: plan review in the browser, light and dark, 1440 and 390 px
+| `tests/runner_isolation.py` | 64/64 pass with real Docker on PR #7 (new: cross-run scan with two concurrent jobs, peer canary, injected ACCEPT and unhooked chain, lingering processes, symlink/replace/hard link/owner/size). 44/44 on PR #6: a malicious provider (plan) and provisioner (apply) cannot read the run token or use any credential on the runner control API; agent environ, memory and stdin unreadable; no claims without the network policy; reboot and runtime rule removal; host, private, metadata, API, IPv6; timeout kill; 2 controls |
+| `tests/e2e_plans.py` | 34/34 pass (also on PR #7): plan review in the browser, light and dark, 1440 and 390 px
 | `infra/aws` | `tofu fmt -check` clean; `tofu validate`/`plan` not run (provider registry blocked here) |
 
 **Not run here:**
@@ -77,7 +83,7 @@ Read this first when resuming work. The plan is in `REVAMP_ROADMAP.md`, the gaps
 - AWS deploy: the repo variables aren't set.
 
 ## Next (in order)
-1. Read-only plan-phase cloud role per environment (PRODUCT_AUDIT §8).
+1. Test the plan and apply identities in real AWS, Azure and GCP test accounts (read-only checks only).
 2. Apply the AWS changes in a real account and run the isolation probes there; add an ecs:StopTask watchdog.
 3. Import page with ZIP upload.
 4. Editable Terraform Studio.

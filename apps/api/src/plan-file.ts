@@ -3,7 +3,7 @@
 // see what this module extracts from the exact bytes that will be applied: every resource address
 // with its action, and the state (lineage + serial) the plan was made against.
 import { createDecipheriv, createHash, pbkdf2Sync } from 'node:crypto';
-import { inflateRawSync } from 'node:zlib';
+import { crc32, inflateRawSync } from 'node:zlib';
 
 export type Action = 'create' | 'update' | 'delete' | 'replace' | 'forget';
 export interface PlanChange { address: string; action: Action }
@@ -23,48 +23,79 @@ const bad = (m: string): never => { throw new PlanFileError(m); };
 export const LIMITS = { file: 25 * 1024 * 1024, entries: 20_000, entry: 64 * 1024 * 1024, total: 256 * 1024 * 1024, ratio: 200, name: 1024 };
 const PLAN_FORMAT_VERSION = 3;            // planfile.proto Plan.version written by OpenTofu 1.x
 
-/** Strict ZIP reader: validates the whole central directory, inflates only the entries asked for. */
+/** Strict ZIP reader. The archive must be exactly what a ZIP writer produces and nothing else: one EOCD at
+ *  the very end with no comment, a central directory that ends at the EOCD, local entries that tile the
+ *  file from byte 0 to the directory without gaps or overlaps, local headers that agree with the
+ *  directory (name, flags, method, sizes, CRC), and CRC-32 checked on every entry that is extracted. */
 export function readZip(buf: Buffer, want: string[] = ['tfplan', 'tfstate']): Map<string, Buffer> {
   if (buf.length < 22 || buf.length > LIMITS.file) bad('plan file has an impossible size');
-  let eocd = -1;
-  for (let i = buf.length - 22; i >= Math.max(0, buf.length - 22 - 65535); i--) if (buf.readUInt32LE(i) === 0x06054b50) { eocd = i; break; }
-  if (eocd < 0) bad('not a zip file');
+  const eocd = buf.length - 22;
+  if (buf.readUInt32LE(eocd) !== 0x06054b50) bad('not a zip file (or data after the end record)');
+  if (buf.readUInt16LE(eocd + 20) !== 0) bad('zip comment not allowed');
   if (buf.readUInt16LE(eocd + 4) !== 0 || buf.readUInt16LE(eocd + 6) !== 0) bad('multi-disk zip');
   const onDisk = buf.readUInt16LE(eocd + 8), count = buf.readUInt16LE(eocd + 10);
   const cdSize = buf.readUInt32LE(eocd + 12), cdOff = buf.readUInt32LE(eocd + 16);
   if (onDisk !== count || count === 0xffff || cdOff === 0xffffffff || cdSize === 0xffffffff) bad('zip64 or inconsistent directory');
   if (count === 0 || count > LIMITS.entries) bad('wrong number of zip entries');
-  if (cdOff + cdSize > eocd) bad('zip directory out of bounds');
-  const out = new Map<string, Buffer>(), seen = new Set<string>();
+  if (cdOff + cdSize !== eocd) bad('zip directory does not end at the end record');
+  type Ent = { name: string; lho: number; start: number; end: number; method: number; csize: number; usize: number; crc: number };
+  const ents: Ent[] = [], seen = new Set<string>();
   let p = cdOff, total = 0;
   for (let i = 0; i < count; i++) {
-    if (p + 46 > cdOff + cdSize || buf.readUInt32LE(p) !== 0x02014b50) bad('bad zip directory entry');
-    const flags = buf.readUInt16LE(p + 8), method = buf.readUInt16LE(p + 10);
+    if (p + 46 > eocd || buf.readUInt32LE(p) !== 0x02014b50) bad('bad zip directory entry');
+    const flags = buf.readUInt16LE(p + 8), method = buf.readUInt16LE(p + 10), crc = buf.readUInt32LE(p + 16);
     const csize = buf.readUInt32LE(p + 20), usize = buf.readUInt32LE(p + 24);
     const nlen = buf.readUInt16LE(p + 28), xlen = buf.readUInt16LE(p + 30), clen = buf.readUInt16LE(p + 32), lho = buf.readUInt32LE(p + 42);
-    if (p + 46 + nlen + xlen + clen > cdOff + cdSize) bad('zip directory entry out of bounds');
-    const name = buf.subarray(p + 46, p + 46 + nlen).toString('utf8');
+    if (buf.readUInt16LE(p + 34) !== 0) bad('multi-disk zip entry');
+    if (p + 46 + nlen + xlen + clen > eocd) bad('zip directory entry out of bounds');
+    const nameBytes = buf.subarray(p + 46, p + 46 + nlen), name = nameBytes.toString('utf8');
     p += 46 + nlen + xlen + clen;
-    if (!name || nlen > LIMITS.name || name.includes('\0') || seen.has(name)) bad('bad or duplicate zip entry name');
+    if (!name || nlen > LIMITS.name || name.includes('\0') || name.startsWith('/') || name.split('/').includes('..') || seen.has(name)) bad('bad or duplicate zip entry name');
     seen.add(name);
     if (flags & 0x1) bad('encrypted zip entry');
+    if (flags & ~0x0808) bad('unsupported zip flags');
     if (method !== 0 && method !== 8) bad('unsupported zip compression');
     if (csize === 0xffffffff || usize === 0xffffffff || usize > LIMITS.entry) bad('zip entry too large');
     if (method === 0 && csize !== usize) bad('stored zip entry with mismatched sizes');
     if (usize > LIMITS.ratio * csize + 1024 * 1024) bad('zip entry compression ratio too high');
     total += usize; if (total > LIMITS.total) bad('plan too large when unpacked');
+    // the local header must say the same thing as the directory
     if (lho + 30 > cdOff || buf.readUInt32LE(lho) !== 0x04034b50) bad('bad zip local header');
-    const start = lho + 30 + buf.readUInt16LE(lho + 26) + buf.readUInt16LE(lho + 28);
+    const lflags = buf.readUInt16LE(lho + 6), lmethod = buf.readUInt16LE(lho + 8);
+    const lnlen = buf.readUInt16LE(lho + 26), lxlen = buf.readUInt16LE(lho + 28);
+    if (lflags !== flags || lmethod !== method) bad('zip local header disagrees with the directory');
+    if (lho + 30 + lnlen + lxlen > cdOff || !buf.subarray(lho + 30, lho + 30 + lnlen).equals(nameBytes)) bad('zip local name disagrees with the directory');
+    const start = lho + 30 + lnlen + lxlen;
     if (start + csize > cdOff) bad('zip entry data out of bounds');
-    if (!want.includes(name)) continue;
-    const raw = buf.subarray(start, start + csize);
-    let data: Buffer;
-    try { data = method === 0 ? Buffer.from(raw) : inflateRawSync(raw, { maxOutputLength: usize }); }
-    catch { return bad(`zip entry ${name} does not decompress`); }
-    if (data.length !== usize) bad(`zip entry ${name} has the wrong size`);
-    out.set(name, data);
+    let end = start + csize;
+    if (flags & 0x8) {                                     // data descriptor after the data (Go's writer uses it)
+      const sig = end + 4 <= cdOff && buf.readUInt32LE(end) === 0x08074b50 ? 4 : 0;
+      if (end + sig + 12 > cdOff) bad('zip data descriptor out of bounds');
+      if (buf.readUInt32LE(end + sig) !== crc || buf.readUInt32LE(end + sig + 4) !== csize || buf.readUInt32LE(end + sig + 8) !== usize)
+        bad('zip data descriptor disagrees with the directory');
+      end += sig + 12;
+    } else if (buf.readUInt32LE(lho + 14) !== crc || buf.readUInt32LE(lho + 18) !== csize || buf.readUInt32LE(lho + 22) !== usize) {
+      bad('zip local sizes or CRC disagree with the directory');
+    }
+    ents.push({ name, lho, start, end, method, csize, usize, crc });
   }
-  if (p !== cdOff + cdSize) bad('zip directory has trailing data');
+  if (p !== eocd) bad('zip directory has trailing data');
+  // entries must tile [0, cdOff) exactly: no prefix, no gaps, no overlaps, no shared offsets
+  const sorted = [...ents].sort((a, b) => a.lho - b.lho);
+  let at = 0;
+  for (const e of sorted) { if (e.lho !== at) bad(e.lho < at ? 'zip entries overlap' : 'zip has data between entries'); at = e.end; }
+  if (at !== cdOff) bad('zip has data before the directory');
+  const out = new Map<string, Buffer>();
+  for (const e of ents) {
+    if (!want.includes(e.name)) continue;
+    const raw = buf.subarray(e.start, e.start + e.csize);
+    let data: Buffer;
+    try { data = e.method === 0 ? Buffer.from(raw) : inflateRawSync(raw, { maxOutputLength: e.usize }); }
+    catch { return bad(`zip entry ${e.name} does not decompress`); }
+    if (data.length !== e.usize) bad(`zip entry ${e.name} has the wrong size`);
+    if ((crc32(data) >>> 0) !== e.crc) bad(`zip entry ${e.name} fails its CRC check`);
+    out.set(e.name, data);
+  }
   return out;
 }
 
