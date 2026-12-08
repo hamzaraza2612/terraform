@@ -820,27 +820,30 @@ test('database: tenant A cannot read or change tenant B rows, and pooled connect
 
 test('plan file parser: malformed, oversized, bomb-like and unsupported inputs are refused, never under-reported', async () => {
   const { inspectPlan, readZip, parsePlanProto, PlanFileError } = await import('../src/plan-file.js');
-  const { deflateRawSync } = await import('node:zlib');
+  const { deflateRawSync, crc32 } = await import('node:zlib');
   // tiny writers for hand-made zips and protobufs
   const vint = (n: number) => { const o: number[] = []; do { let b = n % 128; n = Math.floor(n / 128); if (n) b |= 128; o.push(b); } while (n); return Buffer.from(o); };
   const fld = (n: number, wt: number, v: number | Buffer) => Buffer.concat([vint(n * 8 + wt), wt === 0 ? vint(v as number) : Buffer.concat([vint((v as Buffer).length), v as Buffer])]);
   const rc = (addr: string, action?: number, withChange = true) => fld(3, 2, Buffer.concat([fld(13, 2, Buffer.from(addr)), ...(withChange ? [fld(9, 2, action === undefined ? Buffer.alloc(0) : fld(1, 0, action))] : [])]));
   const tfplan = (...parts: Buffer[]) => Buffer.concat([fld(1, 0, 3), ...parts]);
   const STATE = Buffer.from(JSON.stringify({ version: 4, serial: 2, lineage: 'abc', resources: [] }));
-  type E = { name: string; data: Buffer; method?: number; flags?: number; usize?: number; csize?: number };
-  const zip = (entries: E[], o: { count?: number; cdOff?: number } = {}) => {
-    const locals: Buffer[] = [], cds: Buffer[] = []; let off = 0;
+  type E = { name: string; data: Buffer; method?: number; flags?: number; usize?: number; csize?: number; crc?: number; localName?: string; localMethod?: number; localFlags?: number; offset?: number };
+  const zip = (entries: E[], o: { count?: number; cdOff?: number; prefix?: Buffer; trailing?: Buffer; comment?: string } = {}) => {
+    const locals: Buffer[] = o.prefix ? [o.prefix] : [], cds: Buffer[] = []; let off = o.prefix?.length ?? 0;
     for (const e of entries) {
-      const m = e.method ?? 8, body = m === 8 ? deflateRawSync(e.data) : e.data, name = Buffer.from(e.name);
-      const lh = Buffer.alloc(30); lh.writeUInt32LE(0x04034b50, 0); lh.writeUInt16LE(e.flags ?? 0, 6); lh.writeUInt16LE(m, 8);
-      lh.writeUInt32LE(e.csize ?? body.length, 18); lh.writeUInt32LE(e.usize ?? e.data.length, 22); lh.writeUInt16LE(name.length, 26);
-      const cd = Buffer.alloc(46); cd.writeUInt32LE(0x02014b50, 0); cd.writeUInt16LE(e.flags ?? 0, 8); cd.writeUInt16LE(m, 10);
-      cd.writeUInt32LE(e.csize ?? body.length, 20); cd.writeUInt32LE(e.usize ?? e.data.length, 24); cd.writeUInt16LE(name.length, 28); cd.writeUInt32LE(off, 42);
-      locals.push(lh, name, body); cds.push(cd, name); off += 30 + name.length + body.length;
+      const m = e.method ?? 8, body = m === 8 ? deflateRawSync(e.data) : e.data, name = Buffer.from(e.name), lname = Buffer.from(e.localName ?? e.name);
+      const crc = e.crc ?? (crc32(e.data) >>> 0);
+      const lh = Buffer.alloc(30); lh.writeUInt32LE(0x04034b50, 0); lh.writeUInt16LE(e.localFlags ?? e.flags ?? 0, 6); lh.writeUInt16LE(e.localMethod ?? m, 8);
+      lh.writeUInt32LE(crc, 14); lh.writeUInt32LE(e.csize ?? body.length, 18); lh.writeUInt32LE(e.usize ?? e.data.length, 22); lh.writeUInt16LE(lname.length, 26);
+      const cd = Buffer.alloc(46); cd.writeUInt32LE(0x02014b50, 0); cd.writeUInt16LE(e.flags ?? 0, 8); cd.writeUInt16LE(m, 10); cd.writeUInt32LE(crc, 16);
+      cd.writeUInt32LE(e.csize ?? body.length, 20); cd.writeUInt32LE(e.usize ?? e.data.length, 24); cd.writeUInt16LE(name.length, 28); cd.writeUInt32LE(e.offset ?? off, 42);
+      if (e.offset === undefined) { locals.push(lh, lname, body); off += 30 + lname.length + body.length; }
+      cds.push(cd, name);
     }
-    const cdBuf = Buffer.concat(cds), eo = Buffer.alloc(22); eo.writeUInt32LE(0x06054b50, 0);
+    const cdBuf = Buffer.concat(cds), com = Buffer.from(o.comment ?? ''), eo = Buffer.alloc(22); eo.writeUInt32LE(0x06054b50, 0);
     eo.writeUInt16LE(o.count ?? entries.length, 8); eo.writeUInt16LE(o.count ?? entries.length, 10); eo.writeUInt32LE(cdBuf.length, 12); eo.writeUInt32LE(o.cdOff ?? off, 16);
-    return Buffer.concat([...locals, cdBuf, eo]);
+    eo.writeUInt16LE(com.length, 20);
+    return Buffer.concat([...locals, cdBuf, eo, com, o.trailing ?? Buffer.alloc(0)]);
   };
   const plan = (p: Buffer, extra: E[] = [], state: Buffer | null = STATE) => zip([{ name: 'tfplan', data: p }, ...(state ? [{ name: 'tfstate', data: state }] : []), ...extra]);
   const refused = (b: Buffer, why: RegExp) => assert.throws(() => inspectPlan(b), (e: any) => e instanceof PlanFileError && why.test(e.message), String(why));
@@ -871,6 +874,20 @@ test('plan file parser: malformed, oversized, bomb-like and unsupported inputs a
   refused(plan(tfplan(rc('a.x', 1)), [], Buffer.from('{"serial":3,"lineage":""}')), /serial but no lineage/);
   // zip structure
   refused(Buffer.from('definitely not a zip file at all, just text'), /not a zip/);
+  // ambiguous or inconsistent archives: every reader must see the same bytes the server reviewed
+  const tp = tfplan(rc('a.x', 1));
+  refused(plan(tp, [], STATE).subarray(0, 0), /impossible size/);
+  refused(zip([{ name: 'tfplan', data: tp, localName: 'tfplax' }, { name: 'tfstate', data: STATE }]), /local name disagrees/);
+  refused(zip([{ name: 'tfplan', data: tp, localMethod: 0 }, { name: 'tfstate', data: STATE }]), /disagrees with the directory/);
+  refused(zip([{ name: 'tfplan', data: tp, localFlags: 0x800 }, { name: 'tfstate', data: STATE }]), /disagrees with the directory/);
+  refused(zip([{ name: 'tfplan', data: tp, crc: 12345 }, { name: 'tfstate', data: STATE }]), /CRC/);
+  refused(zip([{ name: 'tfplan', data: tp }, { name: 'tfstate', data: STATE }], { prefix: Buffer.from('PK-hidden-prefix') }), /data before|between entries|local header/);
+  refused(zip([{ name: 'tfplan', data: tp }, { name: 'tfstate', data: STATE }], { trailing: Buffer.from('extra') }), /not a zip|end record/);
+  refused(zip([{ name: 'tfplan', data: tp }, { name: 'tfstate', data: STATE }], { comment: 'hello' }), /comment|end record/);
+  refused(zip([{ name: 'tfplan', data: tp }, { name: 'tfstate', data: STATE }, { name: 'shadow', data: tp, offset: 0 }]), /overlap|local name/);
+  refused(zip([{ name: 'tfplan', data: tp }, { name: 'tfstate', data: STATE }, { name: '../evil', data: tp }]), /entry name/);
+  refused(zip([{ name: 'tfplan', data: tp, flags: 0x4 }, { name: 'tfstate', data: STATE }]), /unsupported zip flags/);
+  refused(zip([{ name: 'tfplan', data: tp, flags: 0x8 }, { name: 'tfstate', data: STATE }]), /data descriptor|disagree/);
   refused(Buffer.alloc(10), /impossible size/);
   const g = plan(tfplan(rc('a.x', 1)));
   refused(g.subarray(0, g.length - 30), /not a zip|out of bounds|bad zip/);
@@ -878,7 +895,7 @@ test('plan file parser: malformed, oversized, bomb-like and unsupported inputs a
   refused(zip([{ name: 'tfplan', data: tfplan(), flags: 1 }]), /encrypted zip entry/);
   refused(zip([{ name: 'tfplan', data: tfplan(), method: 12 }]), /unsupported zip compression/);
   refused(zip([{ name: 'tfplan', data: tfplan() }], { count: 5 }), /bad zip directory|out of bounds/);
-  refused(zip([{ name: 'tfplan', data: tfplan() }], { cdOff: 999999 }), /out of bounds/);
+  refused(zip([{ name: 'tfplan', data: tfplan() }], { cdOff: 999999 }), /does not end at the end record|out of bounds/);
   refused(zip([{ name: 'tfplan', data: tfplan(), usize: 999 }]), /wrong size|ratio|decompress/);
   refused(zip([{ name: 'tfplan', data: tfplan(), method: 0, csize: 3 }]), /mismatched sizes/);
   // decompression bomb: 60 MB of zeros deflates to ~60 KB
