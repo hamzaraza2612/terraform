@@ -69,7 +69,7 @@ Read this first when resuming work. The plan is in `REVAMP_ROADMAP.md`, the gaps
 | `tests/test_pricing.py` | pass |
 | `docker compose config` | valid |
 | `tests/runner_isolation.py` | 44/44 pass with real Docker on PR #6: a malicious provider (plan) and provisioner (apply) cannot read the run token or use any credential on the runner control API; agent environ, memory and stdin unreadable; no claims without the network policy; reboot and runtime rule removal; host, private, metadata, API, IPv6; timeout kill; 2 controls |
-| `tests/e2e_plans.py` | 32/32 pass: plan review in the browser, light and dark, 1440 and 390 px
+| `tests/e2e_plans.py` | 34/34 pass: plan review in the browser, light and dark, 1440 and 390 px
 | `infra/aws` | `tofu fmt -check` clean; `tofu validate`/`plan` not run (provider registry blocked here) |
 
 **Not run here:**

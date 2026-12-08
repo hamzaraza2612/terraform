@@ -55,7 +55,7 @@ Each status is backed by the evidence listed next to it.
 | Runs | Four-eyes approval | Verified | api.test "business plan…", "reviewed plans…" |
 | Runs | Plan file parsed as hostile input (strict ZIP/protobuf, unknown actions refused) | Verified | api.test "plan file parser…" (30 cases) |
 | Runs | Approve one exact plan (hash); apply those bytes; invalidated by design/state change or expiry; prod destroy confirmation | Verified | api.test "reviewed plans…", "plan file…", "concurrent applies…", "runner termination…" |
-| Runs | Plan review screen | Verified | tests/e2e_plans.py (32 checks: counts, warnings, four-eyes, wrong hash, expiry, design/state invalidation, prod destroy confirmation, reject, cancel, light/dark, 1440/390 px) |
+| Runs | Plan review screen | Verified | tests/e2e_plans.py (34 checks: counts, warnings, four-eyes, wrong hash, expiry, design/state invalidation, prod destroy confirmation, reject, cancel, light/dark, 1440/390 px) |
 | Runs | Production approval cannot be turned off | Verified | api.test "production protection" |
 | Runs | Cancel (waiting runs), timeouts, reaper | Verified | api.test |
 | Runs | Compose: orchestrator + disposable job container per run; agent/customer user split; run token unreadable by customer code | Verified | tests/runner_isolation.py (44 checks, real Docker, malicious provider in plan + provisioner in apply, controls); also in CI |
