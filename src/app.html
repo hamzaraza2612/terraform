@@ -1,0 +1,962 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Bunyaad Cloud Studio</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+/* VOICE work tool that reads like a shipped developer product: calm, clear, one thing per screen
+   IDEA a control room for cloud infrastructure: overview first, then design, change, secure, spend
+   PICTURE the Overview dashboard (spend trend, posture, action list) and the live architecture board
+   COLOUR white cards on a soft warm-grey ground, near-black ink, one cobalt accent for actions; status colours only for state
+   TYPE Geist + Geist Mono
+   LAYOUT laptop: left navigation, top bar, page content in cards; phone: navigation becomes a top strip, everything stacks */
+:root{color-scheme:light dark;--bg:light-dark(#fff,#17181a);--ground:light-dark(#f5f5f2,#0f1011);--soft:light-dark(#f4f4f1,#1f2023);--soft2:light-dark(#eaeae6,#2a2b2f);--ink:light-dark(#16171a,#ececec);--mute:light-dark(#66686e,#9d9fa6);--line:light-dark(#e4e4df,#2c2e32);--acc:light-dark(#2b55e6,#86a2ff);--acci:light-dark(#fff,#0c0f1f);--accs:light-dark(#ebf0fe,#1c2340);--crit:light-dark(#cf3420,#ff7d6b);--warn:light-dark(#a35f00,#f3b54a);--ok:light-dark(#1d8549,#5fd38f);--code:light-dark(#fbfbf9,#131416);--c-net:light-dark(#2563c9,#7aa7f0);--c-cmp:light-dark(#c9520e,#f59a62);--c-ctr:light-dark(#0d7f7e,#56c9c6);--c-srv:light-dark(#a32f90,#e17fd2);--c-sto:light-dark(#2b7d3c,#73c985);--c-db:light-dark(#6046c4,#a993f2);--c-msg:light-dark(#a36d08,#e6b752);--c-sec:light-dark(#b8301f,#ff8a77);--c-mon:light-dark(#566472,#a5b1be);--c-ai:light-dark(#1a73a0,#6cc2e8);--sh:0 1px 2px rgba(0,0,0,.04),0 4px 16px rgba(0,0,0,.04)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%}
+body{background:var(--ground);color:var(--ink);font:14px/1.5 Geist,system-ui,sans-serif;display:grid;grid-template-columns:228px minmax(0,1fr);grid-template-rows:56px minmax(0,1fr);overflow:hidden}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+button:disabled{cursor:not-allowed;opacity:.5}
+:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+svg.i{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;border:1px solid var(--line);background:var(--bg);border-radius:8px;padding:6px 12px;min-height:34px;font-weight:500;white-space:nowrap}
+.btn:hover:not(:disabled){border-color:color-mix(in srgb,var(--mute) 60%,var(--line))}
+.btn.pri{background:var(--acc);border-color:var(--acc);color:var(--acci);font-weight:600}
+.btn.ghost{border-color:transparent;background:none}
+.btn.ghost:hover{background:var(--soft)}
+.btn.sm{min-height:28px;padding:2px 9px;font-size:13px}
+.btn.danger{color:var(--crit)}
+.seg{display:inline-flex;gap:2px;padding:3px;background:var(--soft);border:1px solid var(--line);border-radius:9px}
+.seg button{border:0;background:none;border-radius:6px;padding:4px 10px;min-height:28px;font-weight:500;display:flex;align-items:center;gap:6px;white-space:nowrap;color:var(--mute)}
+.seg button[aria-pressed=true]{background:var(--bg);color:var(--ink);box-shadow:0 1px 2px rgba(0,0,0,.08),0 0 0 1px var(--line)}
+.seg i{width:8px;height:8px;border-radius:50%;background:var(--cd)}
+.pill{display:inline-flex;align-items:center;gap:4px;font:500 12px Geist,sans-serif;padding:1px 7px;border-radius:20px;background:var(--soft2);color:var(--mute);white-space:nowrap}
+.pill.h{background:color-mix(in srgb,var(--crit) 13%,var(--bg));color:var(--crit)}
+.pill.m{background:color-mix(in srgb,var(--warn) 15%,var(--bg));color:var(--warn)}
+.pill.g{background:color-mix(in srgb,var(--ok) 14%,var(--bg));color:var(--ok)}
+.pill.a{background:var(--accs);color:var(--acc)}
+.mono{font-family:"Geist Mono",ui-monospace,monospace}
+.muted{color:var(--mute)}
+.tile{display:grid;place-items:center;flex:none;width:28px;height:28px;border-radius:7px;background:color-mix(in srgb,var(--cc) 13%,var(--bg));color:var(--cc)}
+.tile svg.i{width:16px;height:16px}
+.switch{appearance:none;width:34px;height:20px;border-radius:20px;background:var(--soft2);position:relative;cursor:pointer;flex:none;border:1px solid var(--line);transition:.15s;margin:0}
+.switch::after{content:"";position:absolute;top:2px;left:2px;width:14px;height:14px;border-radius:50%;background:var(--bg);box-shadow:0 1px 2px rgba(0,0,0,.25);transition:.15s}
+.switch:checked{background:var(--acc);border-color:var(--acc)}
+.switch:checked::after{left:16px}
+.inp,select.inp{width:100%;font-size:14px;padding:7px 10px;border:1px solid var(--line);border-radius:8px;background:var(--bg);min-height:36px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+.cl-auth{position:fixed;inset:0;z-index:90;display:grid;place-items:center;background:var(--ground);padding:20px;overflow:auto}[hidden]{display:none!important}
+.cl-box{width:min(420px,100%);background:var(--bg);border:1px solid var(--line);border-radius:14px;box-shadow:var(--sh);padding:26px}
+.cl-box h1{font-size:20px;margin:6px 0 4px}.cl-row{display:flex;justify-content:space-between;gap:8px;margin-top:8px;flex-wrap:wrap}
+.cl-note{background:var(--accs);color:var(--ink);border-radius:8px;padding:8px 10px;font-size:13px;margin:0 0 12px}
+.cl-proj{display:flex;flex-direction:column;align-items:flex-start;gap:6px;padding:16px;text-align:left;cursor:pointer;font:inherit;color:inherit}
+.cl-proj:hover{border-color:var(--acc)}.cl-proj b{font-size:16px}.cl-proj small{color:var(--mute)}
+.cl-inline{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:8px 0}.cl-inline .inp{flex:1 1 160px;width:auto}
+.cl-env{border-top:1px solid var(--line);padding:12px 0}.cl-env:first-child{border-top:0;padding-top:0}.cl-envf{padding-top:10px}
+.cl-check{display:flex;gap:8px;align-items:center;font-size:14px;margin:0 0 10px}
+.cl-log{background:#0f1115;color:#d7dae0;border-radius:8px;padding:12px;max-height:380px;overflow:auto;font:12px/1.55 "Geist Mono",monospace;white-space:pre-wrap}
+.cl-plan.on{border-color:var(--acc);box-shadow:0 0 0 2px var(--accs)}.cl-ul{margin:10px 0 12px;padding-left:18px;font-size:13px;color:var(--mute)}.cl-ul li{margin:3px 0}
+</style></head><body>
+<style>
+.nav{grid-row:1/3;background:var(--bg);border-right:1px solid var(--line);display:flex;flex-direction:column;padding:12px 10px;gap:2px;overflow:auto}
+.logo{display:flex;align-items:center;gap:9px;font-weight:700;font-size:16px;letter-spacing:-.01em;padding:4px 8px 14px}
+.navb{display:flex;align-items:center;gap:10px;width:100%;border:0;background:none;border-radius:8px;padding:8px 10px;font-weight:500;color:var(--mute);text-align:left}
+.navb:hover{background:var(--soft);color:var(--ink)}
+.navb[aria-current=page]{background:var(--accs);color:var(--acc)}
+.navb .pill{margin-left:auto}
+.navsep{height:1px;background:var(--line);margin:8px 6px}
+.navfoot{margin-top:auto;padding:10px 8px 2px;font-size:12px;color:var(--mute)}
+.top{display:flex;align-items:center;gap:12px;padding:0 18px;border-bottom:1px solid var(--line);background:var(--bg);min-width:0}
+.crumb{display:flex;align-items:center;gap:8px;font-weight:600;white-space:nowrap}
+.crumb span{color:var(--mute);font-weight:400}
+.top .grow{flex:1}
+.who{display:flex;align-items:center;gap:8px;border:1px solid var(--line);border-radius:20px;padding:3px 4px 3px 3px;background:var(--bg)}
+.av{width:26px;height:26px;border-radius:50%;display:grid;place-items:center;font-size:11px;font-weight:600;color:#fff;background:var(--avc,#5b6b8a);flex:none}
+.who select{border:0;background:none;font-weight:500;padding:0 2px;min-height:26px}
+main{overflow:auto;min-height:0}
+</style>
+<nav class="nav" id="nav" aria-label="Main"></nav>
+<header class="top" id="top"></header>
+<main id="main"></main>
+<style>
+.page{padding:22px 26px 40px;max-width:1360px}
+.ph{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;flex-wrap:wrap;margin-bottom:18px}
+.ph h1{font-size:24px;line-height:1.15;letter-spacing:-.02em;margin:0}
+.ph p{margin:4px 0 0;color:var(--mute);max-width:72ch}
+.ph .acts{display:flex;gap:8px;flex-wrap:wrap}
+.grid{display:grid;gap:14px}
+.g4{grid-template-columns:repeat(4,minmax(0,1fr))}
+.g3{grid-template-columns:repeat(3,minmax(0,1fr))}
+.g2{grid-template-columns:repeat(2,minmax(0,1fr))}
+.g21{grid-template-columns:minmax(0,2fr) minmax(0,1fr)}
+.card{background:var(--bg);border:1px solid var(--line);border-radius:12px;box-shadow:var(--sh);min-width:0}
+.card>.hd{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:14px 16px 0;flex-wrap:wrap}
+.card>.hd h2{font-size:14px;margin:0;letter-spacing:-.005em}
+.card>.hd small{color:var(--mute);font-size:13px;display:block;font-weight:400}
+.card>.bd{padding:12px 16px 16px}
+.kpi{padding:16px}
+.kpi .l{font-size:13px;color:var(--mute);display:flex;align-items:center;gap:6px}
+.kpi .v{font-size:24px;font-weight:700;letter-spacing:-.02em;line-height:1.15;margin:6px 0 4px;font-variant-numeric:tabular-nums}
+.kpi .s{font-size:13px;color:var(--mute);display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.kpi .go{margin-top:10px}
+.up{color:var(--crit)}.dn{color:var(--ok)}
+.fig{position:relative;height:260px}
+.fig svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+.tip{position:absolute;pointer-events:none;background:var(--ink);color:var(--bg);font-size:12px;padding:6px 9px;border-radius:7px;white-space:nowrap;transform:translate(-50%,-100%);opacity:0;transition:opacity .1s;z-index:2}
+.legend{display:flex;gap:14px;flex-wrap:wrap;font-size:13px;color:var(--mute);margin-top:8px}
+.legend span{display:flex;align-items:center;gap:6px}
+.legend i{width:14px;height:3px;border-radius:2px;background:var(--c)}
+.legend i.sq{width:10px;height:10px;border-radius:3px}
+.legend i.dash{background:none;border-top:2px dashed var(--c);height:0}
+.hbar{display:grid;grid-template-columns:minmax(90px,150px) minmax(0,1fr) 72px;gap:10px;align-items:center;font-size:13px;margin:7px 0}
+.hbar .tr{height:12px;border-radius:4px;background:var(--soft);overflow:hidden;display:flex;gap:2px}
+.hbar .tr i{display:block;height:100%;border-radius:0 4px 4px 0}
+.hbar b{text-align:right;font-variant-numeric:tabular-nums;font-weight:600}
+.list{display:flex;flex-direction:column}
+.li{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:4px 12px;align-items:center;padding:11px 0;border-top:1px solid var(--line)}
+.li:first-child{border-top:0}
+.li p{margin:0}
+.li small{display:block;color:var(--mute);font-size:13px}
+.ic{display:grid;place-items:center;width:32px;height:32px;border-radius:9px;background:var(--soft);color:var(--mute);flex:none}
+.ic.h{background:color-mix(in srgb,var(--crit) 12%,var(--bg));color:var(--crit)}
+.ic.m{background:color-mix(in srgb,var(--warn) 14%,var(--bg));color:var(--warn)}
+.ic.g{background:color-mix(in srgb,var(--ok) 13%,var(--bg));color:var(--ok)}
+.ic.a{background:var(--accs);color:var(--acc)}
+.steps{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+.step{display:flex;gap:10px;align-items:flex-start;text-align:left;border:1px solid var(--line);background:var(--bg);border-radius:10px;padding:12px}
+.step:hover{border-color:color-mix(in srgb,var(--mute) 50%,var(--line))}
+.step .n{width:24px;height:24px;border-radius:50%;display:grid;place-items:center;font-size:12px;font-weight:600;background:var(--soft2);flex:none}
+.step.done .n{background:var(--ok);color:#fff}
+.step b{display:block;font-size:14px}
+.step small{color:var(--mute);font-size:13px}
+.tbl{width:100%;border-collapse:collapse;font-size:14px}
+.tbl th{text-align:left;font-weight:500;color:var(--mute);font-size:13px;padding:8px 10px;border-bottom:1px solid var(--line)}
+.tbl td{padding:9px 10px;border-bottom:1px solid var(--line);vertical-align:middle}
+.tbl tr:last-child td{border-bottom:0}
+.tbl .r{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+.scrollx{overflow-x:auto}
+.empty{padding:28px 16px;text-align:center;color:var(--mute)}
+.note{font-size:13px;color:var(--mute);margin:10px 0 0}
+.field{display:grid;gap:5px;margin-bottom:12px}
+.field label{font-size:13px;font-weight:500}
+.field small{color:var(--mute);font-size:12px}
+.rowx{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 0;border-top:1px solid var(--line)}
+.rowx:first-child{border-top:0}
+.rowx p{margin:0}
+.rowx small{display:block;color:var(--mute);font-size:13px}
+.chips{display:flex;gap:6px;flex-wrap:wrap}
+.chip{border:1px solid var(--line);background:var(--bg);border-radius:20px;padding:3px 11px;font-size:13px;font-weight:500}
+.chip[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.chk{display:flex;align-items:center;gap:10px;padding:9px 0;border-top:1px solid var(--line);font-size:14px}
+.chk:first-child{border-top:0}
+.chk .ic{width:24px;height:24px;border-radius:50%}
+.chk .ic svg.i{width:14px;height:14px}
+.chk>span:not(.ic):not(.av){flex:1}.chk .ic,.chk .av{flex:none}
+pre.code{margin:0;padding:12px 16px;overflow:auto;background:var(--code);font:13px/1.65 "Geist Mono",monospace;tab-size:2}
+.k{color:light-dark(#b0310e,#ff9a76);font-weight:500}.s{color:light-dark(#11706d,#79d4cf)}.c{color:var(--mute);font-style:italic}.nn{color:light-dark(#6d3fd8,#c3a6ff)}.vv{color:light-dark(#2b55e6,#8fb0ff)}
+.planl{font:13px/1.75 "Geist Mono",monospace;white-space:pre-wrap;padding:4px 0}
+.planl .add{color:var(--ok)}.planl .upd{color:var(--warn)}.planl .del{color:var(--crit)}
+.planl .risk{font:600 11px Geist,sans-serif;color:var(--crit);margin-left:8px}
+.prhead{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.prhead h3{margin:0;font-size:16px}
+textarea.inp{min-height:180px;font:13px/1.6 "Geist Mono",monospace;resize:vertical}
+.banner{display:flex;gap:12px;align-items:center;padding:12px 14px;border-radius:10px;background:var(--accs);border:1px solid color-mix(in srgb,var(--acc) 30%,var(--line));margin-bottom:14px;font-size:14px;flex-wrap:wrap}
+.banner span{flex:1;min-width:200px}
+.banner.warn{background:color-mix(in srgb,var(--warn) 10%,var(--bg));border-color:color-mix(in srgb,var(--warn) 35%,var(--line))}
+.fw{display:flex;flex-direction:column;gap:8px}
+.fw .top2{display:flex;justify-content:space-between;align-items:baseline}
+.fw b{font-size:16px}
+.meter{height:8px;border-radius:8px;background:var(--soft2);overflow:hidden}
+.meter i{display:block;height:100%;border-radius:8px;background:var(--acc)}
+.fwc{font-size:13px;display:flex;justify-content:space-between;gap:8px;padding:4px 0;border-top:1px dashed var(--line)}
+@media(max-width:1200px){.g4{grid-template-columns:repeat(2,minmax(0,1fr))}.g21{grid-template-columns:minmax(0,1fr)}.steps{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:760px){.g3,.g2,.g4{grid-template-columns:minmax(0,1fr)}.steps{grid-template-columns:minmax(0,1fr)}.page{padding:16px 14px 32px}}
+</style>
+<style>
+.design{display:grid;grid-template-columns:272px minmax(0,1fr) 330px;height:100%;min-height:0;background:var(--bg)}
+.left{border-right:1px solid var(--line);display:flex;flex-direction:column;min-height:0}
+.ltabs{display:grid;grid-template-columns:1fr 1fr;border-bottom:1px solid var(--line)}
+.ltabs button{border:0;background:none;padding:11px 4px 10px;font-weight:500;color:var(--mute);border-bottom:2px solid transparent;display:flex;gap:6px;justify-content:center;align-items:center}
+.ltabs button[aria-selected=true]{color:var(--ink);border-bottom-color:var(--ink)}
+.lbody{flex:1;overflow:auto;min-height:0}
+.search{width:100%;font-size:14px;padding:8px 10px 8px 32px;border:1px solid var(--line);border-radius:8px;background:var(--soft) no-repeat 10px 50%/14px url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23888' stroke-width='1.6'%3E%3Ccircle cx='7' cy='7' r='5'/%3E%3Cpath d='M11 11l3.5 3.5'/%3E%3C/svg%3E");min-height:36px}
+.cg summary{list-style:none;display:flex;align-items:center;gap:8px;padding:7px 14px;font-weight:600;cursor:pointer}
+.cg summary::-webkit-details-marker{display:none}
+.cg summary .n{margin-left:auto;font-weight:400;color:var(--mute);font-size:12px}
+.cg summary .chev{transition:.15s;color:var(--mute)}
+.cg[open] summary .chev{transform:rotate(90deg)}
+.svc{display:flex;align-items:center;gap:10px;width:100%;text-align:left;border:0;background:none;padding:6px 14px 6px 18px;line-height:1.25}
+.svc:hover{background:var(--soft)}
+.svc .t{flex:1}
+.svc small{display:block;font:11px "Geist Mono",monospace;color:var(--mute);overflow-wrap:anywhere}
+.svc .plus{opacity:0;color:var(--mute)}
+.svc:hover .plus{opacity:1}
+.tcard{display:block;width:100%;text-align:left;border:1px solid var(--line);border-radius:10px;padding:12px;background:var(--bg);margin-bottom:10px}
+.tcard:hover{border-color:color-mix(in srgb,var(--mute) 50%,var(--line))}
+.tcard b{display:block}
+.tcard .tiles{display:flex;gap:4px;margin-top:8px;flex-wrap:wrap}
+.center{display:grid;grid-template-rows:minmax(0,1fr) auto;min-height:0;background:var(--ground)}
+.stage{position:relative;min-height:0}
+.scroll{position:absolute;inset:0;overflow:auto;background-image:radial-gradient(color-mix(in srgb,var(--mute) 32%,transparent) 1px,transparent 1px);background-size:22px 22px}
+#sizer{position:relative}
+#board{position:absolute;left:0;top:0;transform-origin:0 0}
+#edges{position:absolute;left:0;top:0;pointer-events:none;overflow:visible}
+.node{position:absolute;width:212px;height:62px;border:1px solid var(--line);background:var(--bg);border-radius:12px;padding:10px 12px;display:flex;gap:10px;align-items:center;cursor:grab;touch-action:none;user-select:none;box-shadow:var(--sh)}
+.node:hover{border-color:color-mix(in srgb,var(--mute) 55%,var(--line))}
+.node .tile{width:38px;height:38px;border-radius:9px}
+.node .tile svg.i{width:20px;height:20px}
+.node .tx{flex:1;min-width:0}
+.node b{display:block;font-size:14px;font-weight:600;line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.node small{display:block;font-size:12px;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.node .st{position:absolute;top:8px;right:9px;width:8px;height:8px;border-radius:50%}
+.node .st.h{background:var(--crit)}.node .st.m{background:var(--warn)}
+.node .chg{position:absolute;bottom:5px;right:9px;font:600 11px "Geist Mono",monospace}
+.review{margin-bottom:14px}
+.rvhead{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.rvhead .btn{margin-left:auto}
+.rvhead .pill{font-size:13px;line-height:18px;padding:4px 10px}
+.rv-risk{font-weight:600}
+.rvhead b.up{color:var(--warn)}.rvhead b.down{color:var(--ok)}
+.rvlist{list-style:none;margin:0;padding:0;display:grid;gap:10px}
+.rvlist li{display:grid;grid-template-columns:22px 1fr;gap:10px;align-items:start;line-height:1.5}
+.rvk{display:inline-grid;place-items:center;width:22px;height:22px;border-radius:6px;font:600 13px "Geist Mono",monospace}
+.rvk.add{background:color-mix(in srgb,var(--ok) 14%,transparent);color:var(--ok)}
+.rvk.upd{background:color-mix(in srgb,var(--warn) 14%,transparent);color:var(--warn)}
+.rvk.del{background:color-mix(in srgb,var(--crit) 14%,transparent);color:var(--crit)}
+.rw{color:var(--warn);font-weight:500}
+.zone{position:absolute;border:1px dashed color-mix(in srgb,var(--mute) 45%,transparent);border-radius:16px;background:color-mix(in srgb,var(--soft) 55%,transparent);pointer-events:none}
+.zone b{position:absolute;top:12px;left:16px;font:600 12px Geist,sans-serif;letter-spacing:.04em;text-transform:uppercase;color:var(--mute)}
+.zone span{position:absolute;top:12px;right:16px;font:500 12px "Geist Mono",monospace;color:var(--mute)}
+#board.impact .node{transition:opacity .2s cubic-bezier(.2,.8,.2,1)}
+#board.impact .node.im-same{opacity:.38}
+#board.impact .node.im-add{border:2px solid var(--ok);box-shadow:0 0 0 4px color-mix(in srgb,var(--ok) 16%,transparent)}
+#board.impact .node.im-upd{border:2px solid var(--warn);box-shadow:0 0 0 4px color-mix(in srgb,var(--warn) 16%,transparent)}
+.node.ghost{border:2px dashed var(--crit);background:color-mix(in srgb,var(--crit) 6%,var(--bg));box-shadow:none;pointer-events:none;opacity:.9}
+.node.ghost b{text-decoration:line-through;text-decoration-color:var(--crit)}
+.chg.del{color:var(--crit)}
+.ctools button[aria-pressed=true]{background:var(--accs);color:var(--acc)}
+.node .chg.add{color:var(--ok)}.node .chg.upd{color:var(--warn)}
+.hdl{position:absolute;right:-8px;top:50%;width:16px;height:16px;margin-top:-8px;border-radius:50%;background:var(--bg);border:2px solid var(--acc);opacity:0;cursor:crosshair;transition:opacity .12s}.hdl::before{content:"";position:absolute;inset:-7px;border-radius:50%}.node:hover .hdl,.node.sel .hdl{opacity:1}@media (hover:none){.hdl{opacity:.8}}.node.drop{border-color:var(--acc);background:var(--accs)}
+.elab{position:absolute;transform:translate(-50%,-50%);font:500 11px Geist,sans-serif;padding:2px 8px;border-radius:10px;background:var(--bg);border:1px dashed var(--mute);color:var(--mute);white-space:nowrap;cursor:pointer;z-index:2;max-width:100px;overflow:hidden;text-overflow:ellipsis;font-size:11px}.elab:hover{color:var(--ink);border-color:var(--ink)}.elab.sel{border:1px solid var(--acc);color:var(--acc);background:var(--accs)}.elab.h{border-color:var(--crit);color:var(--crit)}.elab.m{border-color:var(--warn);color:var(--warn)}
+.node.sel{border-color:var(--acc);box-shadow:0 0 0 3px color-mix(in srgb,var(--acc) 26%,transparent)}
+.ai{position:absolute;top:12px;left:50%;transform:translateX(-50%);width:min(600px,calc(100% - 24px));display:flex;gap:6px;align-items:center;background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:5px 5px 5px 12px;box-shadow:0 4px 18px rgba(0,0,0,.07);z-index:3}
+.ai input{flex:1;border:0;background:none;font-size:14px;outline:none;min-height:32px}
+.ai .spark{color:var(--acc)}
+.draft{position:absolute;top:62px;left:50%;transform:translateX(-50%);width:min(600px,calc(100% - 24px));display:flex;gap:8px;align-items:center;background:var(--accs);border:1px solid color-mix(in srgb,var(--acc) 35%,var(--line));border-radius:10px;padding:8px 8px 8px 12px;z-index:3;font-size:13px;flex-wrap:wrap}
+.draft[hidden]{display:none}.draft span{flex:1;min-width:180px}
+.cbar{position:absolute;left:12px;right:12px;bottom:12px;display:flex;flex-wrap:wrap;gap:6px;justify-content:space-between;align-items:flex-end;z-index:3;pointer-events:none}
+.cbar>*{pointer-events:auto}
+.ctools{display:flex;gap:6px;flex-wrap:wrap}
+.grp{display:flex;background:var(--bg);border:1px solid var(--line);border-radius:9px;overflow:hidden;box-shadow:var(--sh)}
+.grp button{border:0;background:none;min-width:34px;min-height:32px;padding:0 10px;font-weight:500}
+.grp button:hover{background:var(--soft)}
+.grp button+button,.grp span{border-left:1px solid var(--line)}
+.grp span{display:grid;place-items:center;min-width:48px;font:500 12px "Geist Mono",monospace}
+.stats{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end;margin-left:auto}
+.stat{background:var(--bg);border:1px solid var(--line);border-radius:9px;padding:5px 10px;font-size:13px;display:flex;gap:6px;align-items:center;box-shadow:var(--sh)}
+.stat b{font-variant-numeric:tabular-nums}
+.emptyb{position:absolute;inset:0;display:grid;place-items:center;text-align:center;color:var(--mute);pointer-events:none;padding:20px}
+.drawer{border-top:1px solid var(--line);background:var(--bg);display:flex;flex-direction:column;height:300px}
+.drawer.min{height:42px}
+.dhead{display:flex;align-items:center;gap:4px;padding:0 10px;border-bottom:1px solid var(--line);min-height:41px;overflow-x:auto}
+.dhead>*{flex:none}.dhead .f{border:0;background:none;padding:10px 9px 9px;font:500 13px "Geist Mono",monospace;color:var(--mute);border-bottom:2px solid transparent;white-space:nowrap}
+.dhead .f[aria-selected=true]{color:var(--ink);border-bottom-color:var(--ink)}
+.dhead .grow{flex:1}
+.dhead label{display:flex;gap:6px;align-items:center;font-size:13px;color:var(--mute);white-space:nowrap}
+.drawer pre.code{flex:1}
+.right{border-left:1px solid var(--line);display:flex;flex-direction:column;min-height:0}
+.ih{padding:14px 16px 10px;display:flex;gap:12px;align-items:flex-start}
+.ih .tile{width:40px;height:40px;border-radius:10px}
+.ih .tile svg.i{width:22px;height:22px}
+.ih input{width:100%;font-size:16px;font-weight:600;border:1px solid transparent;border-radius:6px;padding:2px 6px;margin:-2px -6px;background:none}
+.ih input:hover,.ih input:focus{border-color:var(--line);background:var(--bg)}
+.ih .ty{font:12px "Geist Mono",monospace;color:var(--mute);margin-top:2px;overflow-wrap:anywhere}
+.itabs{display:flex;gap:2px;padding:0 12px;border-bottom:1px solid var(--line)}
+.itabs button{border:0;background:none;padding:8px 8px 7px;font-weight:500;color:var(--mute);border-bottom:2px solid transparent}
+.itabs button[aria-selected=true]{color:var(--ink);border-bottom-color:var(--ink)}
+.ib{flex:1;overflow:auto;min-height:0}
+.sec{padding:12px 16px;border-bottom:1px solid var(--line)}
+.sec h4{margin:0 0 8px;font-size:12px;font-weight:600;color:var(--mute)}
+.f2{display:grid;gap:4px;margin-bottom:10px}
+.f2:last-child{margin-bottom:0}
+.f2>label,.f2>.l{font-size:13px;font-weight:500;display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.f2 input[type=text],.f2 select{font-size:14px;padding:6px 9px;border:1px solid var(--line);border-radius:7px;background:var(--bg);min-height:34px;width:100%}
+.f2 input.mono{font-family:"Geist Mono",monospace;font-size:13px}
+.f2 .tg{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:28px}
+.cl{display:grid;gap:4px;font-size:13px}
+.cl label{display:flex;gap:8px;align-items:center}
+.explain{font-size:13px;color:var(--mute);margin:0}
+.ifoot{display:flex;gap:6px;padding:10px 16px;border-top:1px solid var(--line)}
+pre.mini{margin:0;font:12px/1.6 "Geist Mono",monospace;white-space:pre;overflow:auto;padding:14px 16px}
+.iss{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 8px;align-items:start;font-size:13px;padding:7px 0}
+.iss .btn{grid-column:2;justify-self:start}
+@media(max-width:1250px){.design{grid-template-columns:250px minmax(0,1fr)}.right{display:none}.design.withsel .right{display:flex;position:fixed;right:12px;top:68px;bottom:12px;width:330px;background:var(--bg);border:1px solid var(--line);border-radius:12px;box-shadow:0 12px 40px rgba(0,0,0,.18);z-index:15}}
+</style>
+<style>
+.modal{position:fixed;inset:0;background:color-mix(in srgb,#000 38%,transparent);display:grid;place-items:center;padding:16px;z-index:30}
+.modal[hidden]{display:none}
+.mbox{width:min(560px,100%);max-height:88vh;overflow:auto;background:var(--bg);border:1px solid var(--line);border-radius:14px;box-shadow:0 24px 70px rgba(0,0,0,.25)}
+.mh{display:flex;align-items:center;justify-content:space-between;padding:16px 18px;border-bottom:1px solid var(--line)}
+.mh h2{margin:0;font-size:16px}
+.mb{padding:16px 18px}
+.mf{display:flex;justify-content:flex-end;gap:8px;padding:0 18px 16px}
+.cmdbox{width:min(620px,100%);background:var(--bg);border:1px solid var(--line);border-radius:14px;box-shadow:0 24px 70px rgba(0,0,0,.25);overflow:hidden;align-self:start;margin-top:10vh}
+.cmdbox input{width:100%;border:0;border-bottom:1px solid var(--line);padding:15px 18px;font-size:16px;background:var(--bg);outline:none}
+.cmdl{max-height:50vh;overflow:auto;padding:6px}
+.opt{display:flex;align-items:center;gap:10px;width:100%;text-align:left;border:0;background:none;border-radius:8px;padding:7px 10px}
+.opt span{flex:1}
+.opt small{font:11px "Geist Mono",monospace;color:var(--mute)}
+.opt[aria-selected=true]{background:var(--soft)}
+.cmdf{display:flex;justify-content:space-between;padding:8px 14px;border-top:1px solid var(--line);font-size:12px;color:var(--mute)}
+.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%) translateY(16px);opacity:0;background:var(--ink);color:var(--bg);padding:9px 14px;border-radius:9px;font-size:13px;max-width:min(560px,92vw);transition:.22s;z-index:40;pointer-events:none}
+.toast.on{opacity:1;transform:translateX(-50%)}
+@media(max-width:900px){body{display:block;overflow:auto;height:auto}.nav{flex-direction:row;overflow-x:auto;padding:8px;gap:4px;border-right:0;border-bottom:1px solid var(--line);position:sticky;top:0;z-index:10}.logo{padding:4px 8px}.navsep,.navfoot{display:none}.navb,.logo{width:auto;white-space:nowrap;flex:none}.top .seg{flex-wrap:wrap}.top{flex-wrap:wrap;padding:10px 14px;height:auto}main{overflow:visible}.design{display:block;height:auto}.left{height:360px;border-right:0;border-bottom:1px solid var(--line)}.center{height:auto;grid-template-rows:480px auto}.drawer{height:340px}.design .right,.design.withsel .right{display:flex;position:static;width:auto;border:0;border-top:1px solid var(--line);border-radius:0;box-shadow:none;max-height:none}.stats{display:none}}
+
+/* ---- app shell v2: top bar, project tabs, account-level side menu ---- */
+body{grid-template-rows:56px 0 minmax(0,1fr)}body.inproj{grid-template-rows:56px 44px minmax(0,1fr)}
+.nav{grid-row:1/4;min-height:0}.ptabs{height:44px;box-sizing:border-box}
+.top,.ptabs,#main{grid-column:-2/-1}.top{grid-row:1}.ptabs{grid-row:2}#main{grid-row:3}
+body.inproj{grid-template-columns:minmax(0,1fr)}body.inproj .nav{display:none}
+.top{gap:10px}
+.tb-logo{display:flex;align-items:center;gap:8px;border:0;background:none;font:700 16px Geist,system-ui,sans-serif;color:var(--ink);padding:6px 6px;border-radius:8px;cursor:pointer}
+body:not(.inproj) .tb-logo{display:none}
+.tb-logo:hover,.tb-link:hover,.tb-proj:hover{background:var(--soft)}
+.tb-crumb{display:flex;align-items:center;gap:4px;min-width:0;white-space:nowrap}
+body:not(.inproj) .tb-crumb>.sep:first-child{display:none}
+.tb-crumb .sep{color:var(--line);font-size:20px;padding:0 2px}
+.tb-link,.tb-proj{border:0;background:none;font:500 14px Geist,system-ui,sans-serif;color:var(--mute);padding:6px 8px;border-radius:8px;cursor:pointer;display:inline-flex;align-items:center;gap:7px}
+.tb-proj{color:var(--ink);font-weight:600}.tb-cl{font-weight:500;color:var(--mute);font-size:13px}
+.tb-here{font-weight:600;padding:6px 8px}
+.cdot{display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--cd);flex:none}
+.edot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--mute);flex:none}.e-dev{background:light-dark(#0e9384,#3cc8b4)}.e-staging{background:light-dark(#6941c6,#b69cff)}.e-prod{background:var(--ink);box-shadow:0 0 0 2px var(--bg),0 0 0 3px var(--ink)}
+.tb-env{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);border-radius:8px;padding:0 4px 0 9px;background:var(--bg)}
+.tb-env select{border:0;background:none;font:600 13px Geist,system-ui,sans-serif;color:var(--ink);padding:6px 4px;cursor:pointer}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+.tb-search{display:inline-flex;align-items:center;gap:8px;min-width:210px;border:1px solid var(--line);background:var(--soft);color:var(--mute);border-radius:8px;padding:6px 8px 6px 10px;font:13px Geist,system-ui,sans-serif;cursor:pointer}
+.tb-search kbd{margin-left:auto}
+kbd{font:11px "Geist Mono",monospace;border:1px solid var(--line);border-bottom-width:2px;border-radius:4px;padding:0 4px;background:var(--bg);color:var(--mute)}
+.tb-ic{width:32px;height:32px;border-radius:50%;border:1px solid var(--line);background:var(--bg);color:var(--ink);font:600 14px Geist,system-ui,sans-serif;cursor:pointer;flex:none}
+.ptabs{display:flex;gap:2px;padding:0 14px;background:var(--bg);border-bottom:1px solid var(--line);overflow-x:auto;scrollbar-width:none}
+.ptabs button{border:0;background:none;font:500 14px Geist,system-ui,sans-serif;color:var(--mute);padding:11px 11px 9px;border-bottom:2px solid transparent;display:inline-flex;align-items:center;gap:6px;cursor:pointer;white-space:nowrap}
+.ptabs button:hover{color:var(--ink)}.ptabs button[aria-current="page"]{color:var(--ink);font-weight:600;border-bottom-color:var(--acc)}
+.ptabs .pill{font-size:11px;padding:0 6px}
+/* account menu */
+.acct{position:relative}.acct summary{list-style:none;cursor:pointer;border-radius:50%}.acct summary::-webkit-details-marker{display:none}
+.acct .av{width:32px;height:32px}
+.acct .menu{position:absolute;right:0;top:40px;min-width:250px;background:var(--bg);border:1px solid var(--line);border-radius:12px;box-shadow:0 12px 40px rgba(0,0,0,.14);padding:6px;z-index:40}
+.acct .menu button{display:flex;justify-content:space-between;align-items:center;width:100%;border:0;background:none;text-align:left;font:14px Geist,system-ui,sans-serif;color:var(--ink);padding:8px 10px;border-radius:8px;cursor:pointer}
+.acct .menu button:hover{background:var(--soft)}.acct .menu button[aria-current]{font-weight:600}.acct .menu small{color:var(--mute);font-size:12px}
+.acct .mh{padding:8px 10px}.acct .mh b,.acct .mh small{display:block}.acct .ms{font-size:12px;font-weight:600;color:var(--mute);padding:8px 10px 2px;text-transform:uppercase;letter-spacing:.05em}
+.acct hr{border:0;border-top:1px solid var(--line);margin:6px 0}
+/* designer: no side panel until a resource is selected */
+.design:not(.withsel){grid-template-columns:272px minmax(0,1fr)}.design:not(.withsel) .right{display:none}
+.helppop{position:fixed;right:16px;top:64px;width:340px;background:var(--bg);border:1px solid var(--line);border-radius:14px;box-shadow:0 16px 48px rgba(0,0,0,.18);padding:16px;z-index:60;font-size:14px}
+.helppop .hp-hd{display:flex;align-items:center;justify-content:space-between;margin-bottom:6px}.helppop .hp-hd .tb-ic{width:26px;height:26px}
+.helppop ol{margin:6px 0 10px;padding-left:20px}.helppop li{margin:5px 0}.helppop p{margin:0 0 12px;font-size:13px}
+/* cloud convert */
+.cv-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.cv-tile{display:flex;flex-direction:column;align-items:flex-start;gap:4px;text-align:left;border:1px solid var(--line);border-radius:12px;background:var(--bg);padding:14px;cursor:pointer;font:inherit;color:inherit}
+.cv-tile:hover{border-color:var(--acc);background:var(--accs)}.cv-tile b{display:flex;align-items:center;gap:8px}.cv-tile small{color:var(--mute)}
+.cv-tile .cdot{position:relative;top:-1px}
+/* code page */
+.codepg{display:grid;grid-template-columns:250px minmax(0,1fr);height:100%;min-height:0}
+.cp-files{border-right:1px solid var(--line);background:var(--bg);padding:12px 8px;overflow:auto;display:flex;flex-direction:column;gap:2px}
+.cp-h{font-size:12px;font-weight:600;color:var(--mute);text-transform:uppercase;letter-spacing:.05em;padding:4px 10px 8px}
+.cp-f{display:flex;justify-content:space-between;border:0;background:none;padding:7px 10px;border-radius:7px;cursor:pointer;color:var(--ink);font-size:13px;text-align:left}
+.cp-f:hover{background:var(--soft)}.cp-f[aria-current]{background:var(--accs);color:var(--acc);font-weight:600}.cp-f small{color:var(--mute)}
+.cp-note{margin-top:auto;font-size:12px;color:var(--mute);padding:12px 10px 4px}
+.cp-main{display:flex;flex-direction:column;min-width:0;min-height:0}
+.cp-bar{display:flex;align-items:center;gap:8px;padding:10px 14px;border-bottom:1px solid var(--line);background:var(--bg);flex-wrap:wrap}
+.cp-code{flex:1;margin:0;overflow:auto;border-radius:0}
+/* dashboard */
+.dash .dh{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;flex-wrap:wrap;margin-bottom:18px}
+.dash .dh h1{font-size:24px;letter-spacing:-.02em;margin:2px 0 0}.dh-meta{display:flex;align-items:center;gap:7px;color:var(--mute);font-size:13px}
+.dash .acts{display:flex;gap:8px;flex-wrap:wrap}
+.dash-empty{padding:22px;margin-bottom:14px}.dash-empty h2{margin:0 0 4px;font-size:16px}
+.dgrid{display:grid;grid-template-columns:1.25fr 1fr 1fr 1fr;gap:14px;margin-bottom:14px}
+.dgrid2{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:14px;margin-bottom:14px}
+.dk{padding:16px 18px;text-align:left;font:inherit;color:inherit;cursor:pointer;display:block}
+button.card:hover{border-color:color-mix(in srgb,var(--acc) 45%,var(--line))}
+.dk-l{font-size:13px;color:var(--mute);font-weight:500}.dk-v{font-size:24px;font-weight:700;letter-spacing:-.02em;margin:4px 0;font-variant-numeric:tabular-nums}
+.dk-s{font-size:13px;color:var(--mute)}.sevs{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}
+.health{display:flex;align-items:center;gap:16px;cursor:default}
+.ring{position:relative;width:88px;height:88px;flex:none}.ring-v{position:absolute;inset:0;display:flex;align-items:baseline;justify-content:center;padding-top:28px}.ring-v b{font-size:24px}.ring-v small{color:var(--mute);font-size:11px}
+.bar{height:6px;border-radius:3px;background:var(--soft2);margin:8px 0 6px;overflow:hidden}.bar i{display:block;height:100%;border-radius:3px}
+.fix{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:12px;align-items:center;padding:10px 0;border-top:1px solid var(--line)}
+.fix:first-child{border-top:0;padding-top:2px}.fix b{font-weight:500;display:block}.fix small{color:var(--mute);font-size:12px}
+.mini{padding:0;text-align:left;font:inherit;color:inherit;cursor:pointer;display:flex;flex-direction:column}
+.mini .bd{flex:1;display:flex;align-items:center;justify-content:center;min-height:210px;background:radial-gradient(var(--line) 1px,transparent 1px) 0 0/16px 16px;border-radius:0 0 12px 12px}
+.mm{width:100%;height:230px}
+.cb{display:grid;grid-template-columns:130px minmax(0,1fr) 80px;gap:10px;align-items:center;padding:6px 0;font-size:13px}
+.cb-t{height:10px;border-radius:5px;background:var(--soft)}.cb-t i{display:block;height:100%;border-radius:5px;background:var(--acc)}.cb b{text-align:right;font-variant-numeric:tabular-nums}
+.envrow{display:flex;align-items:center;gap:10px;padding:8px 0;border-top:1px solid var(--line);font-size:14px}.envrow:first-child{border-top:0}
+.dash h3.sub{font-size:12px;color:var(--mute);text-transform:uppercase;letter-spacing:.05em;margin:14px 0 4px}
+.nodemo{grid-template-columns:minmax(0,1fr)!important}.nodemo>.card:first-child{display:none}
+/* projects home */
+.pgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(290px,1fr));gap:14px}
+.pcard{display:flex;flex-direction:column;gap:10px;padding:16px;text-align:left;font:inherit;color:inherit;cursor:pointer}
+.pc-top{display:flex;align-items:center;gap:7px;font-size:13px;color:var(--mute)}.pc-name{font-size:16px;letter-spacing:-.01em}
+.pc-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;padding:10px 0;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+.pc-stats small{display:block;color:var(--mute);font-size:12px}.pc-stats b{font-size:14px;font-variant-numeric:tabular-nums}
+.pc-foot{font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pnew{align-items:center;justify-content:center;border-style:dashed;box-shadow:none;min-height:170px;color:var(--mute)}.pnew b{color:var(--acc)}
+.hero{padding:28px}.hero h2{margin:0 0 6px;font-size:20px}.hero-opts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-top:18px}
+.hero-opts .card{padding:16px;text-align:left;font:inherit;color:inherit;cursor:pointer;display:flex;flex-direction:column;gap:4px}.hero-opts small{color:var(--mute)}
+.np-clouds{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.np-c input{position:absolute;opacity:0}.np-c span{display:flex;align-items:center;gap:8px;border:1px solid var(--line);border-radius:10px;padding:10px 12px;cursor:pointer}
+.np-c span small{margin-left:auto;color:var(--mute);font-size:12px}.np-c input:checked+span{border-color:var(--acc);background:var(--accs);box-shadow:0 0 0 1px var(--acc)}
+.np-c input:focus-visible+span{outline:2px solid var(--acc);outline-offset:2px}.lbl{display:block;font-weight:500;font-size:13px;margin-bottom:6px}
+@media(max-width:1200px){.dgrid{grid-template-columns:repeat(2,minmax(0,1fr))}.dgrid2{grid-template-columns:minmax(0,1fr)}.tb-search span,.tb-search kbd{display:none}.tb-search{min-width:0}.tb-cl{display:none}}
+@media(max-width:900px){.ptabs{position:sticky;top:0;z-index:9}.codepg{grid-template-columns:minmax(0,1fr)}.cp-files{flex-direction:row;overflow-x:auto;border-right:0;border-bottom:1px solid var(--line)}.cp-note{display:none}.hero-opts,.cv-grid,.np-clouds{grid-template-columns:minmax(0,1fr)}.design:not(.withsel){grid-template-columns:minmax(0,1fr)}}
+@media(max-width:620px){.dgrid{grid-template-columns:minmax(0,1fr)}.tb-env{display:none}.tb-crumb .sep:nth-of-type(3){display:none}.helppop{left:12px;right:12px;width:auto}}
+
+</style>
+<div class="modal" id="cmd" hidden><div class="cmdbox" role="dialog" aria-label="Add a service"><input id="cmdq" placeholder="Search services: lambda, redis, kubernetes, dns…" autocomplete="off"><div class="cmdl" id="cmdl" role="listbox"></div><div class="cmdf"><span>↑ ↓ move · Enter add · Esc close</span><span id="cmdc"></span></div></div></div>
+<div class="modal" id="dlg" hidden><div class="mbox" role="dialog" aria-labelledby="dlgt"><div class="mh"><h2 id="dlgt"></h2><button class="btn ghost" data-close aria-label="Close">✕</button></div><div id="dlgb"></div></div></div>
+<div class="toast" id="toast" role="status"></div>
+<script>
+{
+/*CATALOG*/
+const IC={net:'<circle cx="9" cy="9" r="6.5"/><path d="M2.5 9h13M9 2.5c2.2 2 2.2 11 0 13M9 2.5c-2.2 2-2.2 11 0 13"/>',cmp:'<rect x="4.5" y="4.5" width="9" height="9" rx="1.5"/><path d="M7 2v2.5M11 2v2.5M7 13.5V16M11 13.5V16M2 7h2.5M2 11h2.5M13.5 7H16M13.5 11H16"/>',ctr:'<path d="M9 2l6.5 3.5v7L9 16l-6.5-3.5v-7z"/><path d="M2.5 5.5L9 9l6.5-3.5M9 9v7"/>',srv:'<path d="M10 2L4 10h4.5L8 16l6-8H9.5z"/>',sto:'<path d="M3 5.5h12l-1.3 9.5H4.3z"/><path d="M2.5 5.5h13M6.5 5.5V3.5h5v2"/>',db:'<ellipse cx="9" cy="4.5" rx="5.5" ry="2"/><path d="M3.5 4.5v9c0 1.1 2.5 2 5.5 2s5.5-.9 5.5-2v-9M3.5 9c0 1.1 2.5 2 5.5 2s5.5-.9 5.5-2"/>',msg:'<rect x="2.5" y="4" width="13" height="10" rx="1.5"/><path d="M3 5l6 5 6-5"/>',sec:'<path d="M9 2l5.5 2v4.5c0 3.5-2.4 6-5.5 7.5C5.9 14.5 3.5 12 3.5 8.5V4z"/><path d="M6.5 9l2 2 3-3.5"/>',mon:'<path d="M2 9h3l2-4.5 4 9 2-4.5h3"/>',ai:'<path d="M9 2.5l1.6 4.9L15.5 9l-4.9 1.6L9 15.5l-1.6-4.9L2.5 9l4.9-1.6z"/>'};
+const UI={book:'<path d="M3 3.5h4.5a2 2 0 0 1 2 2v9a1.5 1.5 0 0 0-1.5-1.5H3z"/><path d="M15 3.5h-4.5a2 2 0 0 0-2 2v9A1.5 1.5 0 0 1 10 13h5z"/>',home:'<path d="M2.5 8L9 2.5 15.5 8v7a.5.5 0 0 1-.5.5h-3.5v-4.5h-5v4.5H3a.5.5 0 0 1-.5-.5z"/>',design:'<rect x="2.5" y="2.5" width="5.5" height="5.5" rx="1.2"/><rect x="10" y="10" width="5.5" height="5.5" rx="1.2"/><path d="M8 5.25h3.5a1.5 1.5 0 0 1 1.5 1.5V10"/>',changes:'<circle cx="5" cy="4" r="1.8"/><circle cx="5" cy="14" r="1.8"/><circle cx="13" cy="9" r="1.8"/><path d="M5 5.8v6.4M5 8.5c0-1.6 2-2.5 4.5-.3l1.7.8"/>',sec:IC.sec,cost:'<path d="M9 2v14M12.5 5H7.3a2.3 2.3 0 0 0 0 4.6h3.4a2.3 2.3 0 0 1 0 4.6H5"/>',drift:'<path d="M14.5 7A6 6 0 0 0 4 5.2M3.5 11A6 6 0 0 0 14 12.8"/><path d="M14.8 3v4h-4M3.2 15v-4h4"/>',mods:'<path d="M9 2l6.5 3.5v7L9 16l-6.5-3.5v-7z"/><path d="M2.5 5.5L9 9l6.5-3.5M9 9v7"/>',act:'<circle cx="9" cy="9" r="6.5"/><path d="M9 5v4l2.5 2"/>',set:'<circle cx="9" cy="9" r="2.5"/><path d="M9 1.8v2M9 14.2v2M1.8 9h2M14.2 9h2M3.9 3.9l1.4 1.4M12.7 12.7l1.4 1.4M3.9 14.1l1.4-1.4M12.7 5.3l1.4-1.4"/>',chev:'<path d="M7 4.5L11.5 9 7 13.5"/>',plus:'<path d="M9 4v10M4 9h10"/>',check:'<path d="M4 9.5l3.2 3L14 5.5"/>',x:'<path d="M5 5l8 8M13 5l-8 8"/>',warn:'<path d="M9 3l6.5 11.5h-13z"/><path d="M9 8v3M9 13v.01"/>',bolt:'<path d="M10 2L4 10h4.5L8 16l6-8H9.5z"/>',git:'<circle cx="5" cy="4" r="1.8"/><circle cx="5" cy="14" r="1.8"/><circle cx="13" cy="7" r="1.8"/><path d="M5 5.8v6.4M13 8.8c0 2.5-3 3-8 3.4"/>',scan:'<path d="M2.5 6V3.5a1 1 0 0 1 1-1H6M12 2.5h2.5a1 1 0 0 1 1 1V6M15.5 12v2.5a1 1 0 0 1-1 1H12M6 15.5H3.5a1 1 0 0 1-1-1V12M2.5 9h13"/>',save:'<path d="M3.5 9.5l3.5 3.5 7.5-8"/>',users:'<circle cx="7" cy="6" r="2.8"/><path d="M2 15c.6-2.6 2.6-4 5-4s4.4 1.4 5 4"/><path d="M12 3.5a2.6 2.6 0 0 1 0 5M13.5 11.2c1.3.6 2.2 1.9 2.5 3.8"/>'};
+const ico=(k,src=IC)=>`<svg class="i" viewBox="0 0 18 18" aria-hidden="true">${src[k]}</svg>`;
+const CATS={net:['Networking','Networks, firewalls and routes: how traffic reaches your services and what is kept out.'],cmp:['Compute','Servers and app platforms where your code runs. Bigger sizes cost more.'],ctr:['Containers','Container registries and Kubernetes clusters.'],srv:['Serverless','Run code without managing servers; you pay only for what runs.'],sto:['Storage','Object storage, disks and backups.'],db:['Databases','Managed databases. Passwords stay in variables, never in code.'],msg:['Messaging','Queues, topics and streams that connect services.'],sec:['Security','Identity, keys, secrets and certificates.'],mon:['Monitoring','Logs, metrics, alerts and audit trails.'],ai:['AI & Analytics','Models, search, warehouses and data processing.']};
+const CORDER=Object.keys(CATS);CATS.lnk=['Connections','A connection resource that links two services, such as a listener or a disk attachment.'];IC.lnk='<path d="M7.5 10.5l3-3"/><path d="M8.5 5.5l1.3-1.3a2.6 2.6 0 0 1 3.7 3.7L12.2 9.2M9.5 12.5l-1.3 1.3a2.6 2.6 0 0 1-3.7-3.7L5.8 8.8"/>';
+const REG={aws:[['us-east-1','US East (Virginia)','us'],['eu-west-1','EU (Ireland)','eu'],['eu-central-1','EU (Frankfurt)','eu'],['me-central-1','Middle East (UAE)','me'],['ap-south-1','Asia (Mumbai)','asia']],azure:[['eastus','US East','us'],['westeurope','EU West (Netherlands)','eu'],['uaenorth','UAE North','me'],['centralindia','Central India','asia']],gcp:[['us-central1','US Central (Iowa)','us'],['europe-west1','EU (Belgium)','eu'],['me-central1','Middle East (Doha)','me'],['asia-south1','Asia (Mumbai)','asia']],oci:[['us-ashburn-1','US East (Ashburn)','us'],['eu-frankfurt-1','EU (Frankfurt)','eu'],['me-dubai-1','Middle East (Dubai)','me'],['ap-mumbai-1','Asia (Mumbai)','asia']],do:[['nyc3','New York','us'],['fra1','Frankfurt','eu'],['ams3','Amsterdam','eu'],['blr1','Bangalore','asia']]};
+const GEO={any:'Any region',us:'United States only',eu:'European Union only',me:'Middle East only',asia:'Asia only'};
+const CL={
+ aws:{label:'AWS',dot:'#ff9900',src:'hashicorp/aws',ver:'~> 5.0',def:'us-east-1',api:'AWS Price List API',bill:'AWS Cost and Usage Report',rate:{egress:.09,req:.2,stor:.023,logs:.5},backend:['backend "s3" {','  bucket       = "@P-tf-state"','  key          = "@ENV/terraform.tfstate"','  region       = "us-east-1"','  use_lockfile = true','  encrypt      = true','}']},
+ azure:{label:'Azure',dot:'#0078d4',src:'hashicorp/azurerm',ver:'~> 4.0',def:'eastus',api:'Azure Retail Prices API',bill:'Azure Cost Management export',rate:{egress:.087,req:.2,stor:.02,logs:2.3},backend:['backend "azurerm" {','  resource_group_name  = "tfstate-rg"','  storage_account_name = "@Ptfstate"','  container_name       = "tfstate"','  key                  = "@ENV.terraform.tfstate"','}']},
+ gcp:{label:'Google Cloud',dot:'#34a853',src:'hashicorp/google',ver:'~> 6.0',def:'us-central1',api:'Cloud Billing Catalog API',bill:'Billing export to BigQuery',rate:{egress:.12,req:.4,stor:.02,logs:.5},backend:['backend "gcs" {','  bucket = "@P-tf-state"','  prefix = "@ENV"','}']},
+ oci:{label:'Oracle',dot:'#c74634',src:'oracle/oci',ver:'~> 6.0',def:'us-ashburn-1',api:'OCI price list',bill:'OCI cost reports',rate:{egress:.0085,req:.2,stor:.0255,logs:.05},backend:['backend "oci" {','  bucket    = "@P-tf-state"','  namespace = "mynamespace"','  key       = "@ENV/terraform.tfstate"','}']},
+ do:{label:'DigitalOcean',dot:'#0069ff',src:'digitalocean/digitalocean',ver:'~> 2.0',def:'nyc3',api:'DigitalOcean pricing',bill:'DigitalOcean invoice CSV',rate:{egress:.01,req:0,stor:.02,logs:0},backend:['backend "s3" {','  endpoints = { s3 = "https://nyc3.digitaloceanspaces.com" }','  bucket    = "@P-tf-state"','  key       = "@ENV/terraform.tfstate"','  region    = "us-east-1"','  skip_credentials_validation = true','  skip_requesting_account_id  = true','  skip_region_validation      = true','  skip_s3_checksum            = true','}']}
+};
+const RGS='location:r!(azurerm_resource_group.location);resource_group_name:r!(azurerm_resource_group.name)';
+const CAT={},IDX={},TYPE2CLOUD={};
+for(const c in CAT_RAW){CAT[c]=[];IDX[c]={};for(const row of CAT_RAW[c]){const parts=row.split('|');const [type,label,cat,eq]=parts;const spec0=parts.slice(4).join('|');const spec=spec0.replace('%RG',RGS).replace('%C','compartment_id:v=compartment_ocid');const attrs=spec.split(';').map(tok=>{const m=tok.match(/^([\w.]+):([a-zA-Z])([!+?^]*)(?:\(([^)]*)\))?(?:=(.*))?$/);if(!m)throw new Error('bad attr '+tok+' in '+type);const a={p:m[1],t:m[2],req:m[3].includes('!')||m[3].includes('+'),own:m[3].includes('+'),exp:m[3].includes('?'),gate:m[3].includes('^'),d:m[5]??''};if(a.t==='e')a.o=m[4].split('|').map(v=>({v:v.replace('*',''),risk:v.endsWith('*')}));if('rRqT'.includes(a.t)){const [ref,tpl]=m[4].split('|');const [tt,...aa]=ref.split('.');a.o={type:tt,attr:aa.join('.')||'id',tpl}}return a});const tagKey=c==='azure'&&spec0.includes('%RG')&&!eq.startsWith('~')?'tags':c==='oci'&&spec0.includes('%C')&&!eq.startsWith('~')?'freeform_tags':null;let eqn=eq,join=null;if(eq.startsWith('~')){const [x,ends]=eq.split(':');eqn=x;join=ends.split(',');for(const at of attrs)if(join.includes(at.p))at.exp=true}const e={type,label,cat,eq:eqn,attrs,tagKey,join};CAT[c].push(e);IDX[c][type]=e;if(!type.includes('#'))TYPE2CLOUD[type]=c}}
+const TPL={
+ web:{name:'Three-tier web app',sub:'Load balancer, app server, Postgres, storage',items:[['vpc','main-vpc'],['subnet','public'],['subnet','private'],['fw','web-fw',{cidr:'0.0.0.0/0'}],['lb','web-lb'],['tg','web-tg'],['cert','web-cert'],['vm','web'],['db-pg','app-db'],['dbsubnet','app-db-subnets'],['igw','main-igw'],['nat','main-nat'],['rt','public-rt'],['rt','private-rt',{},['aws']],['rtnat','private-rt',{},['oci']],['bucket','assets'],['logs','web-logs']],links:[['web-lb','web-tg','https'],['https','web-cert'],['web-tg','web'],['public-rt','main-igw'],['public-rt','public'],['private-rt','main-nat'],['private-rt','private'],['app-db','app-db-subnets'],['web-fw','public']]},
+ k8s:{name:'Kubernetes platform',sub:'Cluster, registry, database, cache, secrets',items:[['vpc','platform-net'],['subnet','nodes'],['k8s','platform'],['registry','images'],['db-pg','platform-db'],['cache','sessions'],['secret','platform-secrets'],['logs','platform-logs'],['nodegroup','workers']],links:[['platform','images']]},
+ api:{name:'Serverless API',sub:'Functions, gateway, NoSQL, queue',items:[['func','api'],['apigw','gateway'],['nosql','items'],['queue','jobs'],['bucket','uploads'],['logs','api-logs'],['alarm','api-errors'],['topic','alerts']],links:[['gateway','api'],['jobs','api'],['api-errors','alerts']]},
+ site:{name:'Static website',sub:'Storage, CDN, DNS, certificate',items:[['bucket','website'],['cdn','site-cdn'],['dns','site-zone'],['cert','site-cert']],links:[['site-zone','site-cdn'],['site-cdn','website']]}
+};
+const STATEFUL=new Set(['db-pg','db-mysql','db-sql','db-aurora','db-auto','db-global','nosql','cache','bucket','disk','nfs','mongo','dwh','wide','secret','kms','backup']);
+const TEAM=[{id:'you',name:'You',init:'YO',c:'#2b55e6'},{id:'sara',name:'Sara Khan',init:'SK',c:'#0d7f7e',role:'Admin'},{id:'ali',name:'Ali Raza',init:'AR',c:'#c9520e',role:'Developer'},{id:'hina',name:'Hina Malik',init:'HM',c:'#6046c4',role:'Viewer'}];
+const RULES=[['Architecture','Every resource is wired the way it needs to be: listeners, attachments, routes, triggers'],['Network exposure','Ports or ranges open to 0.0.0.0/0'],['Public access','Databases, buckets or IPs reachable from the internet'],['Encryption','Encryption at rest and in transit is on'],['Hardening','Secure defaults such as IMDSv2 and TLS 1.2'],['Backups','Backups kept at least 7 days'],['Resilience','Production databases run in more than one zone'],['Tagging','Owner and cost-center tags on every resource'],['Cost','Each environment stays under its budget'],['Data residency','Resources stay in allowed regions'],['Dependency','Every resource has what it needs to deploy']];
+const FW=[
+ {name:'SOC 2',c:[['Logical access','Network exposure','Public access'],['Data protection','Encryption'],['Availability','Backups','Resilience'],['Change management','@pr'],['Asset inventory','Tagging']]},
+ {name:'ISO 27001',c:[['Access control','Public access','Network exposure'],['Cryptography','Encryption'],['Backup','Backups'],['Configuration management','Hardening','@pr'],['Asset management','Tagging']]},
+ {name:'HIPAA',c:[['Access control','Public access'],['Transmission security','Network exposure','Hardening'],['Encryption of data','Encryption'],['Contingency plan','Backups','Resilience'],['Audit controls','@log']]},
+ {name:'PCI DSS',c:[['Network security controls','Network exposure'],['Protect stored data','Encryption'],['Secure configurations','Hardening'],['Restrict access','Public access'],['Log and monitor','@log']]},
+ {name:'GDPR data residency',c:[['Data location','Data residency'],['Security of processing','Encryption','Public access'],['Records of processing','Tagging']]}
+];
+const S={page:'overview',cloud:'aws',env:'prod',engine:'terraform',role:'Admin',nodes:[],sel:null,file:'main.tf',learn:false,seq:1,hist:[],z:1,itab:'set',ltab:'svc',open:{},drawer:true,
+ proj:{name:'acme-shop',owner:'platform-team',cc:'cc-1042',budget:300,rightsize:true,block:true,approvals:1,geo:'any',maxcost:150},rules:Object.fromEntries(RULES.map(r=>[r[0],true])),region:Object.fromEntries(Object.entries(CL).map(([k,v])=>[k,v.def])),
+ usage:{req:5,egress:300,stor:200,logs:20},deployed:null,scan:null,draft:null,prs:[],prSeq:13,activity:[],modules:[],integ:{github:true,gitlab:false,slack:true,jira:false},savings:{},sevf:'all'};
+let POL=[],added=0;
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const E=n=>IDX[S.cloud][n.type];
+const tf=t=>String(t).split('#')[0];const ofTF=t=>S.nodes.filter(n=>tf(n.type)===tf(t));const isJ=n=>!!(E(n)&&E(n).join);const vis=()=>S.nodes.filter(n=>!isJ(n));
+const base=n=>(n.name.toLowerCase().replace(/[^a-z0-9]+/g,'_').replace(/^_+|_+$/g,'')||'res').replace(/^(\d)/,'r_$1');
+function hn(n){const b=base(n);const same=S.nodes.filter(m=>tf(m.type)===tf(n.type)&&base(m)===b);return same.length>1&&same[0]!==n?b+'_'+n.id:b}
+const dash=n=>base(n).replace(/_/g,'-');
+const res=(n,v)=>{let s=String(v).replace(/@@/g,base(n).replace(/_/g,'').slice(0,20)).replace(/@_/g,base(n)).replace(/@/g,dash(n));const d=CL[S.cloud].def,r=S.region[S.cloud];if(r!==d&&(S.cloud==='aws'||S.cloud==='gcp'))s=s.split(d).join(r);return s};
+const byId=id=>S.nodes.find(n=>n.id===id);
+const ofT=t=>S.nodes.filter(n=>n.type===t);
+const q=s=>'"'+String(s).replace(/\\/g,'\\\\').replace(/"/g,'\\"')+'"';
+const TODO='null # TODO: add the required resource';
+const money=v=>(v<0?'−':'')+'$'+(Math.abs(v)>=100?Math.round(Math.abs(v)).toLocaleString('en-US'):Math.abs(v).toFixed(2));
+const now=()=>new Date().toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit'});
+const can=act=>{const r=S.role;if(r==='Viewer')return false;if(act==='approve'||act==='settings')return r==='Admin';return true};
+function guard(act){if(can(act))return true;toast(S.role==='Viewer'?'Viewers have read-only access. Switch role at the top right to edit.':'Only admins can do this.');return false}
+function log(what,who='You'){S.activity.unshift({t:'Today '+now(),who,what})}
+function refR(n,a){const v=n.v[a.p];if(v===-1)return null;const p=byId(v);if(p&&tf(p.type)===tf(a.o.type)&&p!==n)return p;if(a.exp)return null;return ofTF(a.o.type).find(x=>x!==n&&!isJ(x))||null}
+function setRef(src,a,tgt,on=true){if(a.t==='R'){const cur=refList(src,a).map(x=>x.id);src.v[a.p]=on?[...new Set([...cur,tgt.id])]:cur.filter(x=>x!==tgt.id)}else if(a.t==='q')src.v[a.p]=on?tgt.id:-1;else src.v[a.p]=on?tgt.id:-1}
+const refAttrs=(type,tgtType)=>{const e=IDX[S.cloud][type];return e&&!e.join?e.attrs.filter(a=>'rqRT'.includes(a.t)&&tf(a.o.type)===tf(tgtType)):[]};
+function linkNodes(s,t){let opts=refAttrs(s.type,t.type).map(a=>[s,a,t]);if(!opts.length)opts=refAttrs(t.type,s.type).map(a=>[t,a,s]);if(!opts.length){for(const [x,y] of [[t,s],[s,t]])for(const m of refsOf(x)){const A=refAttrs(m.type,y.type);if(A.length){opts=[[m,A[0],y]];break}}if(!opts.length)return null}const [src,a,tgt]=opts[0];setRef(src,a,tgt,true);return [src,a,tgt]}
+function refList(n,a){const all=ofTF(a.o.type).filter(x=>x!==n);const v=n.v[a.p];if(Array.isArray(v))return all.filter(x=>v.includes(x.id));return a.exp?[]:all.filter(x=>!isJ(x))}
+const rx=(a,x)=>`${tf(x.type)}.${hn(x)}.${a.o.attr}`;
+function refsOf(n){const e=E(n),o=[];if(!e)return o;for(const a of e.attrs){if(a.t==='r'||a.t==='q'||a.t==='T'){const p=refR(n,a);if(p)o.push(p)}if(a.t==='R')o.push(...refList(n,a))}return o}
+function initVal(a,type){const t=a.t,d=a.d;if('rRqT'.includes(t))return null;if('bpx'.includes(t))return d==='true';if(t==='e')return d||a.o[0].v;if(t==='n')return d||'0';return d.replace('{n}',String(ofT(type).length+1)).replace('{az}','abc'[ofT(type).length%3])}
+function addNode(type,props={},depth=0){
+ const e=IDX[S.cloud][type];if(!e)return null;
+ const n={id:S.seq++,type,name:props.name||(e.eq+'-'+(ofT(type).length+1)),x:0,y:0,v:{}};
+ for(const a of e.attrs)n.v[a.p]=initVal(a,type);
+ if(props.cidr){const a=e.attrs.find(a=>a.t==='c'||a.t==='k');if(a)n.v[a.p]=props.cidr}
+ if(props.v)for(const k in props.v)if(k in n.v)n.v[k]=props.v[k];
+ S.nodes.push(n);
+ if(depth<5)for(const a of e.attrs){if(!a.req||a.exp||!IDX[S.cloud][a.o.type])continue;
+  if(a.own){const d=addNode(a.o.type,{name:n.name+'-'+IDX[S.cloud][a.o.type].eq},depth+1);if(d){added++;n.v[a.p]=a.t==='R'?[d.id]:d.id}}
+  else if(!ofTF(a.o.type).some(x=>x!==n&&!isJ(x))){const d=addNode(a.o.type,{},depth+1);if(d)added++}}
+ return n}
+function depthOf(n,memo,g){if(memo[n.id]!=null)return memo[n.id];if(g>12)return 0;memo[n.id]=0;const r=refsOf(n);const d=r.length?1+Math.max(...r.map(p=>depthOf(p,memo,g+1))):0;memo[n.id]=d;return d}
+const CW=300,RH=80,Y0=150,NW=212,NH=62,ZGAP=96,CGAP=40;
+// Zones: resources grouped by the job they do, left to right in the order traffic flows.
+const ENTRY=new Set(['dns','record','pdns','cdn','waf','wacl','apigw','lb','tg','proxy','urlmap','fwdrule','probe','cert']);
+const ZONES=[['net','Network'],['entry','Entry & traffic'],['app','Compute'],['data','Data & messaging'],['ops','Security & operations']];
+function zoneOf(n){const e=E(n);if(!e)return 'ops';if(ENTRY.has(e.eq))return 'entry';return ({net:'net',cmp:'app',ctr:'app',srv:'app',db:'data',sto:'data',msg:'data',ai:'data'})[e.cat]||'ops'}
+function nbrs(){const M=new Map();const add=(a,b)=>{if(a===b)return;(M.get(a.id)||M.set(a.id,new Set()).get(a.id)).add(b);(M.get(b.id)||M.set(b.id,new Set()).get(b.id)).add(a)};for(const n of vis())for(const r of refsOf(n))if(!isJ(r))add(n,r);for(const j of S.nodes.filter(isJ)){const [L1,L2]=endsOf(j);for(const A of L1||[])for(const B of L2||[])if(!isJ(A)&&!isJ(B))add(A,B)}return M}
+function place(n){if(isJ(n))return;const z=zoneOf(n);const others=vis().filter(m=>m!==n&&!(m.x===0&&m.y===0));const mine=others.filter(m=>zoneOf(m)===z);
+ if(mine.length){const x=Math.min(...mine.map(m=>m.x));const col=mine.filter(m=>Math.abs(m.x-x)<30);n.x=x;n.y=Math.max(...col.map(m=>m.y))+RH;return}
+ n.x=others.length?Math.max(...others.map(m=>m.x))+NW+ZGAP:40;n.y=Y0}
+function autoLayout(){const memo={},Z={};for(const n of vis())(Z[zoneOf(n)]=Z[zoneOf(n)]||[]).push(n);const M=nbrs();const placed=new Set();let x=40;
+ for(const [z] of ZONES){const L=Z[z];if(!L)continue;L.sort((a,b)=>depthOf(a,memo,0)-depthOf(b,memo,0)||CORDER.indexOf(E(a)?.cat)-CORDER.indexOf(E(b)?.cat)||a.name.localeCompare(b.name));
+  // order by the average height of already-placed neighbours, so links run straight across
+  const key=n=>{const ys=[...(M.get(n.id)||[])].filter(m=>placed.has(m.id)).map(m=>m.y);return ys.length?ys.reduce((a,b)=>a+b,0)/ys.length:null};
+  if(placed.size){const k=new Map(L.map((n,i)=>[n.id,key(n)??(Y0+i*RH)]));L.sort((a,b)=>k.get(a.id)-k.get(b.id))}
+  const cols=Math.ceil(L.length/7),per=Math.ceil(L.length/cols);
+  L.forEach((n,i)=>{n.x=x+Math.floor(i/per)*(NW+CGAP);n.y=Y0+(i%per)*RH;placed.add(n.id)});x+=cols*NW+(cols-1)*CGAP+ZGAP}}
+// Frames are drawn only while zones do not overlap; once the user drags things around freely they disappear.
+function zoneFrames(){const Z={};for(const n of vis()){if(n.x===0&&n.y===0)continue;(Z[zoneOf(n)]=Z[zoneOf(n)]||[]).push(n)}
+ const F=ZONES.filter(([z])=>Z[z]).map(([z,label])=>{const L=Z[z];const x=Math.min(...L.map(n=>n.x))-16,y=Math.min(...L.map(n=>n.y))-44,r=Math.max(...L.map(n=>n.x))+NW+16,b=Math.max(...L.map(n=>n.y))+NH+16;return {z,label,n:L.length,x,y,w:r-x,h:b-y}});
+ for(let i=0;i<F.length;i++)for(let j=i+1;j<F.length;j++){const a=F[i],b=F[j];if(a.x<b.x+b.w&&b.x<a.x+a.w&&a.y<b.y+b.h&&b.y<a.y+a.h)return []}return F}
+const placeNew=()=>{for(const m of vis())if(m.x===0&&m.y===0)place(m)};
+// ---------- relationships ----------
+const REQIF={aws_lb_listener:{ssl_policy:n=>n.v.protocol==='HTTPS',certificate_arn:n=>n.v.protocol==='HTTPS'}};
+const XBODY={azurerm_subnet:(n,at)=>{const pg=ofT('azurerm_postgresql_flexible_server').some(p=>refR(p,E(p).attrs.find(a=>a.p==='delegated_subnet_id'))===n);if(pg){const d=at(['delegation']);d.a.push(['name','"postgres"']);const s=at(['delegation','service_delegation']);s.a.push(['name','"Microsoft.DBforPostgreSQL/flexibleServers"']);s.a.push(['actions','["Microsoft.Network/virtualNetworks/subnets/join/action"]'])}}};
+const endsOf=j=>{const e=E(j);return e.join.map(p=>{const a=e.attrs.find(x=>x.p===p);return a.t==='R'?refList(j,a):[refR(j,a)].filter(Boolean)})};
+const joinsOf=n=>S.nodes.filter(j=>isJ(j)&&endsOf(j).some(L=>L.includes(n)));
+function prune(){let ch=true;while(ch){ch=false;for(const j of S.nodes.filter(isJ)){if(endsOf(j).some(L=>!L.length)){S.nodes=S.nodes.filter(x=>x!==j);ch=true}}}}
+function connOptions(s,t){const o=[],seen=new Set();if(!s||!t||s===t)return o;
+ const pushAttr=(src,a,tgt)=>{const k='a|'+src.id+'|'+a.p+'|'+tgt.id;if(seen.has(k))return;seen.add(k);o.push({k:'attr',src,a,tgt,label:`${src.name} uses ${tgt.name}`,sub:`${E(src).label} · ${a.p}`})};
+ const jopt=(x,y)=>{for(const e of CAT[S.cloud]){if(!e.join)continue;const a1=e.attrs.find(a=>a.p===e.join[0]),a2=e.attrs.find(a=>a.p===e.join[1]);for(const [A,B] of [[x,y],[y,x]]){if(tf(a1.o.type)===tf(A.type)&&tf(a2.o.type)===tf(B.type)){const k='j|'+e.type+'|'+A.id+'|'+B.id;if(seen.has(k))continue;seen.add(k);o.push({k:'join',e,A,B,label:e.label,sub:`${A.name} ↔ ${B.name} · ${tf(e.type)}`})}}}};
+ const direct=(x,y)=>{for(const a of refAttrs(x.type,y.type))pushAttr(x,a,y);for(const a of refAttrs(y.type,x.type))pushAttr(y,a,x);jopt(x,y)};
+ if(isJ(s)||isJ(t)){const j=isJ(s)?s:t,y=isJ(s)?t:s;for(const a of E(j).attrs)if('rqRT'.includes(a.t)&&!E(j).join.includes(a.p)&&tf(a.o.type)===tf(y.type))pushAttr(j,a,y);return o}
+ direct(s,t);if(!o.length)for(const [x,y] of [[s,t],[t,s]])for(const m of refsOf(x)){if(!isJ(m))direct(m,y)}return o}
+function createJoin(e,A,B){const [p1,p2]=e.join;const a1=e.attrs.find(a=>a.p===p1),a2=e.attrs.find(a=>a.p===p2);
+ for(const j of ofT(e.type)){const [L1,L2]=endsOf(j);if(L1.includes(A)&&L2.includes(B))return j;if(a2.t==='R'&&L1.includes(A)&&a1.t!=='R'){setRef(j,a2,B,true);return j}if(a1.t==='R'&&L2.includes(B)&&a2.t!=='R'){setRef(j,a1,A,true);return j}}
+ const n=addNode(e.type,{name:`${A.name}-${B.name}`});for(const a of e.attrs){if(!'rqRT'.includes(a.t))continue;if(a.p===p1||(tf(a.o.type)===tf(A.type)&&a.p!==p2))setRef(n,a,A,true);else if(a.p===p2||tf(a.o.type)===tf(B.type))setRef(n,a,B,true)}return n}
+function applyOpt(o){if(o.k==='attr'){setRef(o.src,o.a,o.tgt,true);return o.src}return createJoin(o.e,o.A,o.B)}
+let PEND=[];
+function connectNodes(s,t){const o=connOptions(s,t);if(!o.length){toast(`${E(s).label} and ${E(t).label} can't be connected directly`);return}if(o.length===1){doConnect(o[0]);return}PEND=o;openDlg(`Connect ${s.name} and ${t.name}`,`<div class="mb"><p class="explain" style="margin-bottom:10px">These two can be connected in ${o.length} ways. Pick what you mean:</p>${o.map((x,i)=>`<button class="tcard" data-opt="${i}"><b>${esc(x.label)}</b><span class="muted mono" style="font-size:12px">${esc(x.sub)}</span></button>`).join('')}</div>`)}
+function doConnect(o){if(!guard('edit'))return;snap();const r=applyOpt(o);log(`Connected: ${o.label} (${o.sub})`);S.sel=r.id;S.itab='set';refresh();renderInsp();toast(`Connected: ${o.label}`)}
+function connectByName(na,nb,name,eq){const A=vis().find(n=>n.name===na)||S.nodes.find(n=>n.name===na),B=vis().find(n=>n.name===nb)||S.nodes.find(n=>n.name===nb);if(!A||!B)return null;const o=connOptions(A,B);if(!o.length)return null;const pick=(eq&&o.find(x=>x.k==='join'&&x.e.eq===eq))||o[0];const r=applyOpt(pick);if(name&&pick.k==='join')r.name=name;return r}
+function applyLinks(L){for(const [x,y,name] of (L||[]))connectByName(x,y,name)}
+const ARCH={
+aws:['aws_lb<aws_lb_listener.load_balancer_arn|med|has no listener, so it receives no traffic','aws_lb_target_group<aws_lb_target_group_attachment.target_group_arn,aws_autoscaling_group.target_group_arns,aws_ecs_service.load_balancer.target_group_arn|med|has no registered targets, so requests fail','aws_lb_target_group<aws_lb_listener.default_action.target_group_arn|low|is not used by any listener','aws_subnet<aws_route_table_association.subnet_id|low|has no route table, so it uses the VPC main route table','aws_route_table>route.gateway_id,route.nat_gateway_id|low|has no route to the internet or to a NAT','aws_route_table<aws_route_table_association.route_table_id|low|is not associated with any subnet','aws_internet_gateway<aws_route_table.route.gateway_id|med|is not in any route table, so nothing reaches the internet through it','aws_nat_gateway<aws_route_table.route.nat_gateway_id|med|is not in any route table but is billed hourly','aws_ebs_volume<aws_volume_attachment.volume_id|med|is not attached to any server but is still billed','aws_efs_file_system<aws_efs_mount_target.file_system_id|med|has no mount target, so nothing can mount it','aws_sqs_queue<aws_lambda_event_source_mapping#sqs.event_source_arn,aws_lambda_function.dead_letter_config.target_arn|low|has no consumer','aws_sns_topic<aws_sns_topic_subscription#sqs.topic_arn,aws_sns_topic_subscription#lambda.topic_arn,aws_cloudwatch_metric_alarm.alarm_actions|low|has no subscribers or publishers','aws_cloudwatch_event_rule<aws_cloudwatch_event_target.rule|med|has no target, so it triggers nothing','aws_apigatewayv2_api<aws_apigatewayv2_integration.api_id|med|has no backend integration, so every request fails','aws_lambda_function<aws_lambda_event_source_mapping#sqs.function_name,aws_lambda_event_source_mapping#kinesis.function_name,aws_cloudwatch_event_target.arn,aws_apigatewayv2_integration.integration_uri,aws_sns_topic_subscription#lambda.endpoint|low|has no trigger, so nothing invokes it','aws_cloudwatch_metric_alarm>alarm_actions|low|notifies no one when it fires','aws_db_instance>db_subnet_group_name|med|has no DB subnet group, so it lands in the default VPC instead of your network','aws_rds_cluster>db_subnet_group_name|med|has no DB subnet group, so it lands in the default VPC','aws_elasticache_cluster>subnet_group_name|med|has no subnet group, so it lands in the default VPC','aws_launch_template<aws_autoscaling_group.launch_template.id|low|is not used by any Auto Scaling group','aws_acm_certificate<aws_lb_listener.certificate_arn|low|is not used by any listener','aws_route53_zone<aws_route53_record#lb.zone_id,aws_route53_record#cdn.zone_id|low|has no records','aws_wafv2_web_acl<aws_wafv2_web_acl_association.web_acl_arn|med|is not protecting anything','aws_backup_vault<aws_backup_plan.rule.target_vault_name|low|has no backup plan','aws_backup_plan<aws_backup_selection.plan_id|med|backs up nothing','aws_ecs_cluster<aws_ecs_service.cluster|low|runs no services','aws_eks_cluster<aws_eks_node_group.cluster_name|med|has no worker nodes, so pods cannot run','aws_iam_instance_profile<aws_instance.iam_instance_profile,aws_launch_template.iam_instance_profile.name|low|is not used by any server','aws_kms_key<*|low|is not used by anything but is billed monthly','aws_iam_role<*|low|is not used by anything','aws_db_subnet_group<aws_db_instance.db_subnet_group_name,aws_rds_cluster.db_subnet_group_name|low|is not used by any database','aws_elasticache_subnet_group<aws_elasticache_cluster.subnet_group_name|low|is not used by any cache'],
+azure:['azurerm_subnet<azurerm_subnet_network_security_group_association.subnet_id|med|has no network security group','azurerm_network_security_group<azurerm_subnet_network_security_group_association.network_security_group_id,azurerm_network_interface_security_group_association.network_security_group_id|low|is not attached to any subnet or NIC','azurerm_public_ip<azurerm_network_interface.ip_configuration.public_ip_address_id,azurerm_lb.frontend_ip_configuration.public_ip_address_id,azurerm_nat_gateway_public_ip_association.public_ip_address_id,azurerm_dns_a_record.target_resource_id|med|is not attached but is billed hourly','azurerm_nat_gateway<azurerm_subnet_nat_gateway_association.nat_gateway_id|med|is not used by any subnet but is billed hourly','azurerm_managed_disk<azurerm_virtual_machine_data_disk_attachment.managed_disk_id|med|is not attached to any VM but is still billed','azurerm_lb<azurerm_lb_rule.loadbalancer_id|med|has no rules, so it forwards nothing','azurerm_lb_backend_address_pool<azurerm_network_interface_backend_address_pool_association.backend_address_pool_id|med|has no members','azurerm_private_dns_zone<azurerm_private_dns_zone_virtual_network_link.private_dns_zone_name|med|is not linked to any network, so nothing can resolve it','azurerm_recovery_services_vault<azurerm_backup_policy_vm.recovery_vault_name|low|has no backup policy','azurerm_backup_policy_vm<azurerm_backup_protected_vm.backup_policy_id|med|protects no VMs','azurerm_monitor_action_group<azurerm_monitor_metric_alert.action.action_group_id|low|is not used by any alert','azurerm_monitor_metric_alert>scopes|high|watches no resource','azurerm_monitor_metric_alert>action.action_group_id|low|notifies no one when it fires','azurerm_eventgrid_topic<azurerm_eventgrid_event_subscription.scope|low|has no subscribers','azurerm_servicebus_namespace<azurerm_servicebus_queue.namespace_id|low|has no queues','azurerm_mssql_server<azurerm_mssql_database.server_id|low|has no databases','azurerm_log_analytics_workspace<*|low|receives no data from any resource','azurerm_user_assigned_identity<*|low|is not used by anything','azurerm_key_vault<azurerm_monitor_diagnostic_setting#vault.target_resource_id|low|has no audit logging','azurerm_kubernetes_cluster>default_node_pool.vnet_subnet_id|low|uses a default network instead of your virtual network'],
+gcp:['google_compute_disk<google_compute_attached_disk.disk|med|is not attached to any VM but is still billed','google_compute_address<google_compute_instance.network_interface.access_config.nat_ip,google_dns_record_set#vm.rrdatas|med|is not attached but is billed','google_compute_url_map<google_compute_target_http_proxy.url_map|med|is not exposed by any proxy','google_compute_target_http_proxy<google_compute_global_forwarding_rule.target|med|has no frontend, so it gets no traffic','google_compute_backend_service>backend.group|med|has no backends','google_compute_backend_service>health_checks|med|has no health check','google_compute_backend_service<google_compute_url_map.default_service|low|is not used by any URL map','google_cloud_scheduler_job>http_target.uri,pubsub_target.topic_name|high|has no target, so it runs nothing','google_pubsub_topic<google_pubsub_subscription.topic,google_cloudfunctions2_function.event_trigger.pubsub_topic|low|has no subscribers','google_monitoring_alert_policy>notification_channels|low|notifies no one when it fires','google_kms_crypto_key<*|low|is not used by anything','google_service_account<*|low|is not used by anything','google_secret_manager_secret<google_secret_manager_secret_iam_member.secret_id|low|has no readers','google_dns_managed_zone<google_dns_record_set#lb.managed_zone,google_dns_record_set#vm.managed_zone|low|has no records','google_compute_router<google_compute_router_nat.router|low|has no NAT','google_compute_instance_template<google_compute_region_instance_group_manager.version.instance_template|low|is not used by any instance group','google_compute_health_check<google_compute_backend_service.health_checks|low|is not used'],
+oci:['oci_core_subnet>route_table_id|low|has no route table, so it uses the VCN default','oci_core_volume<oci_core_volume_attachment.volume_id|med|is not attached but is billed','oci_load_balancer_load_balancer<oci_load_balancer_listener.load_balancer_id|med|has no listener','oci_load_balancer_backend_set<oci_load_balancer_backend.backendset_name|med|has no backends','oci_containerengine_cluster<oci_containerengine_node_pool.cluster_id|med|has no worker nodes','oci_file_storage_file_system<oci_file_storage_export.file_system_id|med|is not exported, so nothing can mount it','oci_ons_notification_topic<oci_ons_subscription.topic_id,oci_monitoring_alarm.destinations|low|is not used','oci_apigateway_gateway<oci_apigateway_deployment.gateway_id|med|has no deployment, so it serves nothing','oci_waf_web_app_firewall_policy<oci_waf_web_app_firewall.web_app_firewall_policy_id|med|is not protecting anything','oci_core_internet_gateway<oci_core_route_table.route_rules.network_entity_id|med|is not in any route table','oci_core_nat_gateway<oci_core_route_table#nat.route_rules.network_entity_id|med|is not in any route table','oci_core_route_table<oci_core_subnet.route_table_id|low|is not used by any subnet','oci_core_route_table#nat<oci_core_subnet.route_table_id|low|is not used by any subnet','oci_functions_function<oci_ons_subscription.endpoint,oci_apigateway_deployment.specification.routes.backend.function_id|low|has no trigger','oci_kms_key<*|low|is not used by anything','oci_file_storage_mount_target<oci_file_storage_export.export_set_id|low|exports nothing'],
+do:['digitalocean_volume<digitalocean_volume_attachment.volume_id|med|is not attached but is billed','digitalocean_reserved_ip>droplet_id|med|is not attached but is billed','digitalocean_loadbalancer>droplet_ids|med|has no droplets, so requests fail','digitalocean_domain<digitalocean_record.domain,digitalocean_record#droplet.domain,digitalocean_record#lb.domain|low|has no records','digitalocean_project<digitalocean_project_resources.project|low|has no resources assigned','digitalocean_database_cluster<digitalocean_database_firewall.cluster_id,digitalocean_database_firewall#droplet.cluster_id|med|accepts connections from any IP; add trusted sources','digitalocean_uptime_check<digitalocean_uptime_alert.check_id|low|alerts no one','digitalocean_monitor_alert>entities|high|watches no droplet','digitalocean_firewall>droplet_ids|med|protects no droplets','digitalocean_certificate<digitalocean_loadbalancer.forwarding_rule.certificate_name,digitalocean_cdn.certificate_name|low|is not used']};
+const A_=(n,p)=>E(n).attrs.find(a=>a.p===p);
+function firstOrNew(type,not){let t=ofTF(type).find(x=>!isJ(x)&&x!==not);if(!t){t=addNode(type);placeNew()}return t}
+const ARCHF={
+aws:[add=>{for(const n of ofT('aws_eip')){if(refR(n,A_(n,'instance'))||ofT('aws_nat_gateway').some(g=>refR(g,A_(g,'allocation_id'))===n))continue;add('med','Architecture',n,`${n.name} is not attached and is billed hourly`,'Attach to a server',()=>setRef(n,A_(n,'instance'),firstOrNew('aws_instance'),true))}
+ for(const n of ofT('aws_lb_listener'))if(n.v.protocol==='HTTPS'&&!refR(n,A_(n,'certificate_arn')))add('high','Architecture',n,`${n.name} uses HTTPS but has no certificate`,'Add certificate',()=>setRef(n,A_(n,'certificate_arn'),firstOrNew('aws_acm_certificate'),true));
+ for(const n of ofT('aws_route_table'))if(refR(n,A_(n,'route.gateway_id'))&&refR(n,A_(n,'route.nat_gateway_id')))add('med','Architecture',n,`${n.name} sends 0.0.0.0/0 to both an internet gateway and a NAT`,'Keep internet gateway',()=>{n.v['route.nat_gateway_id']=-1});
+ for(const n of ofT('aws_lambda_function'))if(refList(n,A_(n,'vpc_config.subnet_ids')).length&&!refList(n,A_(n,'vpc_config.security_group_ids')).length)add('high','Architecture',n,`${n.name} runs in subnets but has no security group`,'Add security group',()=>setRef(n,A_(n,'vpc_config.security_group_ids'),firstOrNew('aws_security_group'),true));
+ for(const n of ofT('aws_vpc_endpoint')){if(n.v.vpc_endpoint_type==='Interface'&&!refList(n,A_(n,'subnet_ids')).length)add('med','Architecture',n,`${n.name} is an interface endpoint with no subnets`,'Add subnet',()=>setRef(n,A_(n,'subnet_ids'),firstOrNew('aws_subnet'),true));if(n.v.vpc_endpoint_type==='Gateway'&&!refList(n,A_(n,'route_table_ids')).length)add('med','Architecture',n,`${n.name} is a gateway endpoint with no route tables`,'Add route table',()=>setRef(n,A_(n,'route_table_ids'),firstOrNew('aws_route_table'),true))}
+ const azs=L=>new Set(L.map(s=>res(s,s.v.availability_zone))).size;
+ for(const [t,p,what] of [['aws_db_subnet_group','subnet_ids','A DB subnet group'],['aws_lb','subnets','An application load balancer']])for(const n of ofT(t)){const L=refList(n,A_(n,p));if(L.length&&azs(L)<2)add('high','Architecture',n,`${n.name}: ${what.toLowerCase()} needs subnets in at least two availability zones`,'Add subnet in another zone',()=>{const used=new Set(L.map(s=>s.v.availability_zone.slice(-1)));const z=[...'abc'].find(x=>!used.has(x))||'b';const s=addNode('aws_subnet',{name:'subnet-'+z,v:{availability_zone:'us-east-1'+z}});placeNew();setRef(n,A_(n,p),s,true)})}}],
+azure:[add=>{for(const n of ofT('azurerm_postgresql_flexible_server'))if(!n.v.public_network_access_enabled&&!refR(n,A_(n,'delegated_subnet_id')))add('high','Architecture',n,`${n.name} has public access off but no delegated subnet, so nothing can reach it`,'Connect a subnet',()=>setRef(n,A_(n,'delegated_subnet_id'),firstOrNew('azurerm_subnet'),true));
+ for(const n of ofT('azurerm_redis_cache'))if(refR(n,A_(n,'subnet_id'))&&n.v.sku_name!=='Premium')add('high','Architecture',n,`${n.name}: subnet injection needs the Premium tier`,'Use Premium',()=>{n.v.sku_name='Premium';n.v.family='P';n.v.capacity='1'})}],
+gcp:[add=>{for(const n of ofT('google_sql_database_instance'))if(!n.v['settings.ip_configuration.ipv4_enabled']&&!refR(n,A_(n,'settings.ip_configuration.private_network')))add('high','Architecture',n,`${n.name} has no public or private IP, so nothing can connect`,'Connect to network',()=>setRef(n,A_(n,'settings.ip_configuration.private_network'),firstOrNew('google_compute_network'),true))}],
+oci:[],
+do:[add=>{for(const n of ofT('digitalocean_loadbalancer'))if(n.v['forwarding_rule.entry_protocol']==='https'&&!refR(n,A_(n,'forwarding_rule.certificate_name')))add('high','Architecture',n,`${n.name} uses HTTPS but has no certificate`,'Add certificate',()=>setRef(n,A_(n,'forwarding_rule.certificate_name'),firstOrNew('digitalocean_certificate'),true))}]};
+function fixIncoming(n,st,ap){const se=IDX[S.cloud][st];if(se.join){const [p1,p2]=se.join;const mine=se.attrs.find(a=>a.p===ap);const other=se.attrs.find(a=>(a.p===p1||a.p===p2)&&a!==mine);const o=firstOrNew(other.o.type,n);if(mine.p===p1)createJoin(se,n,o);else createJoin(se,o,n);return}const d=addNode(st);placeNew();setRef(d,se.attrs.find(a=>a.p===ap),n,true)}
+function archChecks(add){for(const row of (ARCH[S.cloud]||[])){const [spec,sev,msg]=row.split('|');let m;
+ if((m=spec.match(/^([\w#]+)<(.+)$/))){const srcs=m[2]==='*'?null:m[2].split(',').map(x=>{const i=x.indexOf('.');return [x.slice(0,i),x.slice(i+1)]});
+  for(const n of ofT(m[1])){let used=false;if(!srcs)used=S.nodes.some(o=>o!==n&&refsOf(o).includes(n));else for(const [st,ap] of srcs){for(const o of ofT(st)){const a=A_(o,ap);if(a&&(a.t==='R'?refList(o,a).includes(n):refR(o,a)===n)){used=true;break}}if(used)break}
+   if(used)continue;if(!srcs){add(sev,'Architecture',n,`${n.name} ${msg}`,'Remove',()=>{S.nodes=S.nodes.filter(x=>x!==n);prune()});continue}
+   const f=srcs.find(([st])=>IDX[S.cloud][st]);if(!f)continue;const se=IDX[S.cloud][f[0]];add(sev,'Architecture',n,`${n.name} ${msg}`,se.join?'Connect':`Add ${se.label}`,()=>fixIncoming(n,f[0],f[1]))}}
+ else if((m=spec.match(/^([\w#]+)>(.+)$/))){const aps=m[2].split(',');for(const n of ofT(m[1])){const as=aps.map(p=>A_(n,p)).filter(Boolean);if(!as.length||as.some(a=>a.t==='R'?refList(n,a).length:refR(n,a)))continue;const a=as[0];add(sev,'Architecture',n,`${n.name} ${msg}`,`Connect ${IDX[S.cloud][a.o.type]?.label||a.o.type}`,()=>setRef(n,a,firstOrNew(a.o.type,n),true))}}}
+ for(const f of (ARCHF[S.cloud]||[]))f(add)}
+const fixable=p=>!(p.area==='Architecture'&&p.sev==='low');
+function companion(n){const e=E(n),t=n.type,h=hn(n);const R=p=>{const a=A_(n,p);return a?refR(n,a):null};const ref=(x,at)=>x?`${tf(x.type)}.${hn(x)}.${at}`:'null';
+ if(t==='aws_apigatewayv2_api')return `\n\nresource "aws_apigatewayv2_stage" "${h}_default" {\n  api_id      = aws_apigatewayv2_api.${h}.id\n  name        = "$default"\n  auto_deploy = true\n}`;
+ if(t==='aws_apigatewayv2_integration'){const api=R('api_id'),fn=R('integration_uri');return `\n\nresource "aws_apigatewayv2_route" "${h}" {\n  api_id    = ${ref(api,'id')}\n  route_key = "ANY /{proxy+}"\n  target    = "integrations/\${aws_apigatewayv2_integration.${h}.id}"\n}\n\nresource "aws_lambda_permission" "${h}" {\n  statement_id  = "AllowApiGateway"\n  action        = "lambda:InvokeFunction"\n  function_name = ${ref(fn,'function_name')}\n  principal     = "apigateway.amazonaws.com"\n  source_arn    = "\${${ref(api,'execution_arn')}}/*/*"\n}`}
+ if(t==='aws_cloudwatch_event_target'){const rule=R('rule'),fn=R('arn');return `\n\nresource "aws_lambda_permission" "${h}" {\n  statement_id  = "AllowEventBridge"\n  action        = "lambda:InvokeFunction"\n  function_name = ${ref(fn,'function_name')}\n  principal     = "events.amazonaws.com"\n  source_arn    = ${ref(rule,'arn')}\n}`}
+ if(t==='aws_sns_topic_subscription#lambda'){const tp=R('topic_arn'),fn=R('endpoint');return `\n\nresource "aws_lambda_permission" "${h}" {\n  statement_id  = "AllowSns"\n  action        = "lambda:InvokeFunction"\n  function_name = ${ref(fn,'function_name')}\n  principal     = "sns.amazonaws.com"\n  source_arn    = ${ref(tp,'arn')}\n}`}
+ if(t==='aws_sns_topic_subscription#sqs'){const tp=R('topic_arn'),qq=R('endpoint');return `\n\nresource "aws_sqs_queue_policy" "${h}" {\n  queue_url = ${ref(qq,'id')}\n  policy = jsonencode({\n    Version = "2012-10-17"\n    Statement = [{\n      Effect    = "Allow"\n      Principal = { Service = "sns.amazonaws.com" }\n      Action    = "sqs:SendMessage"\n      Resource  = ${ref(qq,'arn')}\n      Condition = { ArnEquals = { "aws:SourceArn" = ${ref(tp,'arn')} } }\n    }]\n  })\n}`}
+ return ''}
+const snapObj=()=>JSON.stringify({c:S.cloud,n:S.nodes,s:S.seq});
+const snap=()=>{S.hist.push(snapObj());if(S.hist.length>80)S.hist.shift()};
+function restore(s){const o=JSON.parse(s);S.cloud=o.c;S.nodes=o.n;S.seq=Math.max(S.seq,o.s);if(!byId(S.sel))S.sel=null}
+function toast(m){const t=$('toast');t.textContent=m;t.classList.add('on');clearTimeout(t._h);t._h=setTimeout(()=>t.classList.remove('on'),3800)}
+function build(items){const skip=[];added=0;let first=null;for(const [eq,name,p,only] of items){if(only&&!only.includes(S.cloud))continue;const e=CAT[S.cloud].find(x=>x.eq===eq);if(!e){skip.push(eq);continue}if(S.nodes.some(m=>m.type===e.type&&m.name===name))continue;const n=addNode(e.type,{name,...(p||{})});if(!n)continue;const main=['vm','k8s','func'].includes(e.eq);if(!first||(main&&!['vm','k8s','func'].includes(E(first).eq)))first=n}return {skip,first}}
+const INFRA=['rg','nic','ip','bpab','sshkey','keyring','runenv','fnapp','plan','lt','router'];
+// ---------- pricing ----------
+const sizing=n=>{const P=PRICE[n.type];if(!P||!P.m)return null;return E(n).attrs.find(a=>a.p===P.k&&a.t==='e')||null};
+const cheapest=(n,a)=>{const P=PRICE[n.type];return [...a.o].sort((x,y)=>(P.m[x.v]??1e9)-(P.m[y.v]??1e9))[0].v};
+function envVal(n,a,env){if(env==='dev'&&S.proj.rightsize)return cheapest(n,a);return n.v[a.p]}
+function priceEnv(n,env){const e=E(n);if(!e||e.eq==='bucket')return 0;const P=PRICE[n.type];if(!P)return 0;let p;if(P.f!=null)p=P.f;else if(P.m){const a=sizing(n);p=P.m[a?envVal(n,a,env):n.v[P.k]]??0}else p=P.per*(Number(n.v[P.k])||0);if(P.x)p*=Number(n.v[P.x])||1;if(n.v.multi_az&&env!=='dev')p*=2;return p}
+const price=n=>priceEnv(n,S.env);
+// ---------- live prices: data/prices.json written by pricing/sync.py from each cloud's official price list ----------
+const PRICE0=JSON.parse(JSON.stringify(PRICE));let LIVE=null,LIVEKEY='';
+function liveFor(c){const P=LIVE&&LIVE.prices&&LIVE.prices[c];if(!P||!Object.keys(P).length)return null;const r=S.region[c],pick=k=>({reg:k,p:P[k],d:(LIVE.detail[c]||{})[k]||{},exact:k===r});if(P[r])return pick(r);if(P[CL[c].def])return pick(CL[c].def);return pick(Object.keys(P)[0])}
+function applyPrices(){const key=S.cloud+'|'+S.region[S.cloud]+'|'+(LIVE?LIVE.generated_at:'');if(key===LIVEKEY)return;LIVEKEY=key;for(const t in PRICE0)PRICE[t]=JSON.parse(JSON.stringify(PRICE0[t]));const L=liveFor(S.cloud);if(!L)return;for(const[t,v]of Object.entries(L.p)){const P=PRICE[t]||(PRICE[t]={});if(v.m)P.m=Object.assign({},P.m||{},v.m);if(v.f!=null)P.f=v.f;if(v.per!=null)P.per=v.per}}
+function priceSrc(n,env){const L=liveFor(S.cloud),v=L&&L.p[n.type];if(!v)return 'list';if(v.m){const a=sizing(n),sz=a?envVal(n,a,env||S.env):n.v[PRICE[n.type]&&PRICE[n.type].k];return v.m[sz]!=null?'live':'list'}return 'live'}
+const ago=iso=>{const m=Math.max(0,Math.round((Date.now()-Date.parse(iso))/6e4));return m<60?`${m} min ago`:m<2880?`${Math.round(m/60)} h ago`:`${Math.round(m/1440)} days ago`};
+function priceStatus(){const c=S.cloud,cf=CL[c],r=S.region[c];if(!LIVE)return{tone:'m',pill:'list prices',text:`Bundled list prices, checked by hand. Start the price sync (Docker or <span class="mono">pricing/sync.py</span>) for live prices from the ${cf.api}.`};const ci=LIVE.clouds[c]||{},L=liveFor(c);if(!L)return{tone:'m',pill:'list prices',text:`No live ${cf.label} prices${ci.error?`: ${esc(ci.error)}`:''}. Using bundled list prices.`};const n=Object.keys(L.d).length,ri=(ci.regions||{})[L.reg]||{};const miss=(ri.missed||[]).length;return{tone:L.exact&&!ci.stale?'g':'m',pill:'live prices',text:`${esc(ci.source||cf.api)} · ${esc(L.reg)} · updated ${ago(ri.fetched_at||LIVE.generated_at)} · ${n} prices live${miss?`, ${miss} kept at list price`:''}${L.exact?'':` · <b>${esc(r)} is not synced yet</b>, add it to PRICING_REGIONS`}${ci.stale?' · could not refresh, showing the last good run':''}`}}
+function loadLivePrices(){if(location.protocol==='file:')return;fetch('data/prices.json',{cache:'no-store'}).then(r=>r.ok?r.json():null).then(j=>{if(j&&j.prices){LIVE=j;LIVEKEY='';render()}}).catch(()=>{})}
+function usageCost(env){const r=CL[S.cloud].rate,U=S.usage,f=env==='prod'?1:env==='staging'?.3:.15;const has=eq=>S.nodes.some(n=>E(n)?.eq===eq);const L=[];
+ if(has('bucket'))L.push(['Object storage',`${Math.round(U.stor*f)} GB stored`,U.stor*f*r.stor]);
+ if(S.nodes.some(n=>['vm','lb','k8s','run','cdn','func'].includes(E(n)?.eq)))L.push(['Data transfer out',`${Math.round(U.egress*f)} GB / month`,U.egress*f*r.egress]);
+ if(has('func')&&r.req)L.push(['Function requests',`${+(U.req*f).toFixed(1)}M requests`,U.req*f*r.req]);
+ if(has('logs')&&r.logs)L.push(['Log ingestion',`${Math.round(U.logs*f)} GB / month`,U.logs*f*r.logs]);return L}
+const fixedTotal=env=>S.nodes.reduce((s,n)=>s+priceEnv(n,env),0);
+const scoreCol=sc=>sc>=80?'var(--ok)':sc>=65?'var(--warn)':'var(--crit)';
+const total=env=>fixedTotal(env)+usageCost(env).reduce((s,x)=>s+x[2],0);
+// ---------- codegen ----------
+function genNode(n,opt={}){
+ const e=E(n);if(!e)return '';const root={a:[],m:{},b:{}};
+ const nodeAt=segs=>{let t=root;for(const s of segs){if(!t.b[s])t.b[s]={a:[],m:{},b:{}};t=t.b[s]}return t};
+ const sz=sizing(n);const gates={};for(const a of e.attrs){if(!a.gate)continue;const blk=a.p.split('.').slice(0,-1).join('.');const empty=a.t==='R'?!refList(n,a).length:!refR(n,a);gates[blk]=(gates[blk]??true)&&empty}const dropped=Object.keys(gates).filter(k=>gates[k]);
+ const rq=REQIF[n.type]||{};for(const a of e.attrs){if(dropped.some(b=>a.p.startsWith(b+'.')))continue;if(rq[a.p]&&!rq[a.p](n))continue;const segs=a.p.split('.');const mi=segs.findIndex(s=>s==='tags'||s==='labels'||s==='dimensions');let v=(!opt.literal&&sz&&a===sz)?`var.${hn(n)}_${segs.at(-1)}`:fmt(n,a);if(v===undefined)continue;
+  if(a.t==='o'){nodeAt(segs);continue}
+  if(mi>-1&&mi<segs.length-1){const t=nodeAt(segs.slice(0,mi));(t.m[segs[mi]]=t.m[segs[mi]]||[]).push([segs.slice(mi+1).join('.'),v]);continue}
+  nodeAt(segs.slice(0,-1)).a.push([segs.at(-1),v])}
+ if(e.tagKey)root.a.push([e.tagKey,'local.common_tags']);const xb=XBODY[n.type];if(xb)xb(n,nodeAt);
+ const out=[];
+ const rend=(t,ind)=>{const keys=[...t.a.map(x=>x[0]),...Object.keys(t.m)];const pad=Math.max(0,...keys.map(k=>k.length));for(const [k,v] of t.a)out.push(ind+k.padEnd(pad)+' = '+v);for(const k in t.m){out.push(ind+k.padEnd(pad)+' = {');const p2=Math.max(...t.m[k].map(x=>x[0].length));for(const [mk,mv] of t.m[k])out.push(ind+'  '+mk.padEnd(p2)+' = '+mv);out.push(ind+'}')}for(const k in t.b){out.push('');const b=t.b[k];if(!b.a.length&&!Object.keys(b.b).length&&!Object.keys(b.m).length){out.push(ind+k+' {}');continue}out.push(ind+k+' {');rend(b,ind+'  ');out.push(ind+'}')}};
+ rend(root,'  ');while(out[0]==='')out.shift();
+ return (S.learn?`# ${e.label}: ${CATS[e.cat][1]}\n`:'')+`resource "${tf(n.type)}" "${hn(n)}" {\n${out.join('\n').replace(/\{\n\n/g,'{\n')}\n}`+(opt.literal?'':companion(n))}
+function fmt(n,a){const v=n.v[a.p];switch(a.t){
+ case 's':return q(res(n,v));case 'k':case 'e':return q(v);case 'n':return String(Number(v)||0);case 'b':case 'p':case 'x':return String(!!v);case 'v':return 'var.'+v;case 'j':return v;
+ case 'c':case 'l':return '['+String(v).split(',').map(s=>s.trim()).filter(Boolean).map(q).join(', ')+']';
+ case 'r':{const p=refR(n,a);return p?rx(a,p):a.d?q(res(n,a.d)):(a.req?TODO:undefined)}
+ case 'T':{const p=refR(n,a);if(!p)return a.req?TODO:undefined;const [pre,suf]=a.o.tpl.split('%s');return '"'+pre+'${'+rx(a,p)+'}'+(suf||'')+'"'}
+ case 'q':{const p=refR(n,a);return p?'['+rx(a,p)+']':TODO}
+ case 'R':{const L=refList(n,a);if(!L.length&&!a.req)return undefined;return L.length?'['+L.map(x=>rx(a,x)).join(', ')+']':TODO}
+ case 'o':return ''}}
+const VD={region:'Cloud region',environment:'Deployment environment (dev, staging or prod)',db_password:'Database admin password',ami_id:'Server image (AMI) ID',ssh_public_key:'SSH public key',project_id:'GCP project ID',compartment_ocid:'OCI compartment OCID',availability_domain:'OCI availability domain',image_ocid:'OCI image OCID',namespace:'Object Storage namespace',tenant_id:'Azure tenant ID',private_ip_ocid:'OCI private IP OCID of the server VNIC',state_passphrase:'Passphrase for client-side state encryption (OpenTofu)'};
+function testsFile(){const L=[];for(const n of S.nodes){const e=E(n);for(const a of e.attrs){if(a.t!=='p'&&a.t!=='x')continue;const segs=a.p.split('.');if(segs.some(s=>['ingress','egress','security_rule','inbound_rule','outbound_rule'].includes(s)))continue;const path=segs.map((s,i)=>i<segs.length-1?s+'[0]':s).join('.');L.push([`${tf(n.type)}.${hn(n)}.${path} == ${a.t==='p'?'false':'true'}`,`${n.name}: ${a.p.replace(/_/g,' ')} must be ${a.t==='p'?'off':'on'}`])}}
+ if(!L.length)return '# No security assertions yet. Add resources with security settings.\n';
+ return `# Generated by Bunyaad from your security settings.\n# Run with: ${S.engine==='opentofu'?'tofu':'terraform'} test\n\nrun "security_baseline" {\n  command = plan\n${L.map(([c,m])=>`\n  assert {\n    condition     = ${c}\n    error_message = "${m}"\n  }`).join('\n')}\n}\n`}
+function files(){
+ const c=S.cloud,cf=CL[c],tofu=S.engine==='opentofu',vars=new Map();const V=(k,extra)=>{if(!vars.has(k))vars.set(k,extra||{})};
+ V('environment');V('region',{def:S.region[c]});if(c==='gcp')V('project_id');if(tofu)V('state_passphrase',{sens:true});
+ const memo={};const sorted=[...S.nodes].sort((a,b)=>depthOf(a,memo,0)-depthOf(b,memo,0));const sizeVars=[];
+ const blocks=sorted.map(n=>{for(const a of E(n).attrs)if(a.t==='v')V(n.v[a.p],/password/.test(n.v[a.p])?{sens:true}:{});const sz=sizing(n);if(sz)sizeVars.push([`${hn(n)}_${sz.p.split('.').at(-1)}`,n,sz]);return genNode(n)});
+ const main=blocks.length?blocks.join('\n\n'):'# The board is empty. Add services from the catalog or press Ctrl K.';
+ for(const [k,n] of sizeVars)V(k,{desc:`Size for ${n.name} (${E(n).label})`});
+ const variables=[...vars].map(([k,o])=>`variable "${k}" {\n  description = "${o.desc||VD[k]||k}"\n  type        = string${o.def?`\n  default     = "${o.def}"`:''}${o.sens?'\n  sensitive   = true':''}\n}`).join('\n\n');
+ const enc=tofu?['','  # OpenTofu client-side state encryption: secrets in state stay encrypted in any backend','  encryption {','    key_provider "pbkdf2" "state" {','      passphrase = var.state_passphrase','    }','    method "aes_gcm" "state" {','      keys = key_provider.pbkdf2.state','    }','    state {','      method = method.aes_gcm.state','    }','    plan {','      method = method.aes_gcm.state','    }','  }']:[];
+ const prv={aws:['provider "aws" {','  region = var.region','','  default_tags {','    tags = local.common_tags','  }','}'],azure:['provider "azurerm" {','  features {}','}'],gcp:['provider "google" {','  project        = var.project_id','  region         = var.region','  default_labels = local.common_tags','}'],oci:['provider "oci" {','  region = var.region','}'],do:['provider "digitalocean" {','  # token is read from the DIGITALOCEAN_TOKEN environment variable','}']}[c];
+ const pn=S.proj.name.toLowerCase().replace(/[^a-z0-9-]/g,'');
+ const prov=['terraform {',`  required_version = "${tofu?'>= 1.8.0':'>= 1.10.0'}"`,'','  required_providers {',`    ${cf.src.split('/')[1]} = {`,`      source  = "${cf.src}"`,`      version = "${cf.ver}"`,'    }','  }','',...cf.backend.map(l=>'  '+l.replace('@ENV',S.env).replace('@P',c==='azure'?pn.replace(/-/g,'').slice(0,15):pn)),...enc,'}','',...prv].join('\n');
+ const P=S.proj;const locals=['locals {','  common_tags = {',`    project     = "${P.name}"`,'    environment = var.environment',`    owner       = "${P.owner}"`,`    cost_center = "${P.cc}"`,'    managed_by  = "bunyaad"','  }','}'].join('\n');
+ const outs=S.nodes.filter(n=>OUT[n.type]).map(n=>`output "${hn(n)}_${OUT[n.type].split(/[.\[]/)[0]}" {\n  value = ${tf(n.type)}.${hn(n)}.${OUT[n.type]}\n}`).join('\n\n')||'# No outputs yet.';
+ const w=Math.max(11,...sizeVars.map(x=>x[0].length));
+ const tfv=env=>[`${'environment'.padEnd(w)} = "${env}"`,`${'region'.padEnd(w)} = "${S.region[c]}"`,...sizeVars.map(([k,n,a])=>`${k.padEnd(w)} = "${envVal(n,a,env)}"`)].join('\n')+'\n';
+ return {'main.tf':main,'variables.tf':variables,'providers.tf':prov,'locals.tf':locals,'outputs.tf':outs,'tests/security.tftest.hcl':testsFile(),'envs/dev.tfvars':tfv('dev'),'envs/staging.tfvars':tfv('staging'),'envs/prod.tfvars':tfv('prod'),'README.md':readme()}}
+function readme(){const P=S.proj,c=CL[S.cloud],cli=S.engine==='opentofu'?'tofu':'terraform';
+ return `# ${P.name}\n\nInfrastructure for **${P.name}** on **${c.label}** (${S.region[S.cloud]}), generated by Bunyaad.\n\n- Owner: ${P.owner}\n- Cost center: ${P.cc}\n- Engine: ${S.engine==='opentofu'?'OpenTofu (state encryption on)':'Terraform'}\n\n## Resources\n\n| Name | Service | Type | Prod cost/mo |\n|---|---|---|---|\n${S.nodes.map(n=>`| ${n.name} | ${E(n).label} | \`${n.type}\` | ${money(priceEnv(n,'prod'))} |`).join('\n')}\n\n## Estimated monthly cost\n\n| Environment | Cost |\n|---|---|\n${['dev','staging','prod'].map(e=>`| ${e} | ${money(total(e))} |`).join('\n')}\n\n## Policy results\n\n${POL.length?POL.map(p=>`- [${p.sev.toUpperCase()}] ${p.text}`).join('\n'):'- All policy checks pass.'}\n\n## Deploy\n\n\`\`\`bash\n${cli} init\n${cli} test\n${cli} plan -var-file=envs/${S.env}.tfvars\n${cli} apply -var-file=envs/${S.env}.tfvars\n\`\`\`\n`}
+// ---------- policy ----------
+const plab=p=>p.split('.').at(-1).replace(/_/g,' ');
+function policies(){const out=[];const R=S.rules;const add=(sev,area,n,text,fl,fix)=>{if(R[area]===false)return;out.push({sev,area,n,text,fl,fix})};const tl=t=>IDX[S.cloud][t]?.label||t;
+ for(const n of S.nodes){const e=E(n);if(!e)continue;for(const a of e.attrs){const v=n.v[a.p];
+  if(a.req&&(a.t==='r'||a.t==='q')&&!refR(n,a))add('high','Dependency',n,`${n.name} needs a ${tl(a.o.type)}`,'Add it',()=>{addNode(a.o.type);placeNew()});
+  if(a.req&&a.t==='R'&&!refList(n,a).length)add('high','Dependency',n,`${n.name} needs at least one ${tl(a.o.type)}`,'Add it',()=>{addNode(a.o.type);placeNew()});
+  if((a.t==='c'||a.t==='k')&&/(^|,)\s*(0\.0\.0\.0\/0|\*)\s*(,|$)/.test(v))add('high','Network exposure',n,`${n.name}: ${plab(a.p)} is open to the whole internet (0.0.0.0/0)`,'Restrict to office IP',()=>{n.v[a.p]='203.0.113.10/32'});
+  if(a.t==='p'&&v)add('high','Public access',n,`${n.name}: ${plab(a.p)} is enabled`,'Make private',()=>{n.v[a.p]=false});
+  if(a.t==='x'&&!v)add('med',/encrypt|sse|kms/.test(a.p)?'Encryption':'Hardening',n,`${n.name}: ${plab(a.p)} is turned off`,'Turn on',()=>{n.v[a.p]=true});
+  if(a.t==='e'&&a.o.find(o=>o.v===v)?.risk)add('med','Hardening',n,`${n.name}: ${plab(a.p)} = "${v}" is not recommended`,'Use safe value',()=>{n.v[a.p]=a.o.find(o=>!o.risk).v});
+  if(/backup_retention/.test(a.p)&&Number(v)<7)add('med','Backups',n,`${n.name}: backups kept only ${Number(v)} days`,'Keep 7 days',()=>{n.v[a.p]='7'});
+  if(a.p==='multi_az'&&!v&&S.env==='prod')add('low','Resilience',n,`${n.name}: prod database runs in a single zone`,'Enable multi-AZ',()=>{n.v[a.p]=true});
+  if(a.p==='skip_final_snapshot'&&v&&S.env==='prod'&&STATEFUL.has(e.eq))add('low','Backups',n,`${n.name}: no final snapshot when deleted in prod`,'Keep snapshot',()=>{n.v[a.p]=false});
+ }
+ const pc=price(n);if(S.proj.maxcost>0&&pc>S.proj.maxcost)add('med','Cost',n,`${n.name}: ${money(pc)}/mo is above the ${money(S.proj.maxcost)} per-resource limit`,'Use cheaper size',()=>{const a=sizing(n);if(a)n.v[a.p]=cheapest(n,a)})}
+ {const seen={};for(const n of S.nodes){for(const a of E(n).attrs){if(!a.exp||a.t!=='r')continue;const t=refR(n,a);if(!t)continue;const k=n.type+'|'+a.p+'|'+t.id;(seen[k]=seen[k]||[]).push(n)}}for(const k in seen){const L=seen[k];if(L.length>1){const t=byId(+k.split('|')[2]);add('med','Dependency',L[1],`${t.name} has ${L.length} ${E(L[0]).label}s attached; only one can be attached`,'Detach extras',()=>{const a=E(L[0]).attrs.find(x=>x.p===k.split('|')[1]);for(const x of L.slice(1))x.v[a.p]=-1})}}}
+ archChecks(add);
+ const P=S.proj;if(!P.owner.trim()||!P.cc.trim())add('med','Tagging',null,'Owner and cost-center tags are required for cost allocation','Open settings',()=>{S.page='settings'});
+ const t=total(S.env);if(P.budget>0&&t>P.budget)add('med','Cost',null,`${S.env} estimate ${money(t)}/mo is over the ${money(P.budget)} budget`,'Open cost',()=>{S.page='cost'});
+ const geo=REG[S.cloud].find(r=>r[0]===S.region[S.cloud])?.[2];if(P.geo!=='any'&&geo!==P.geo){const ok=REG[S.cloud].find(r=>r[2]===P.geo);add('high','Data residency',null,`Region ${S.region[S.cloud]} is outside the allowed area (${GEO[P.geo]})`,ok?`Move to ${ok[0]}`:'Open settings',()=>{if(ok)S.region[S.cloud]=ok[0];else S.page='settings'})}
+ const r={high:0,med:1,low:2};return out.sort((a,b)=>r[a.sev]-r[b.sev])}
+const sevCount=s=>POL.filter(p=>p.sev===s).length;
+const score=()=>S.nodes.length?Math.max(0,100-15*sevCount('high')-6*sevCount('med')-2*sevCount('low')):100;
+function testsPass(){return !S.nodes.some(n=>E(n).attrs.some(a=>(a.t==='p'&&n.v[a.p])||(a.t==='x'&&!n.v[a.p])))}
+// ---------- plan ----------
+function diffOf(fromStr,toNodes,toCloud){const D=fromStr?JSON.parse(fromStr):{c:toCloud,n:[]};const res={add:[],upd:[],del:[]};const same=D.c===toCloud;const old=new Map(same?D.n.map(n=>[n.id,n]):[]);
+ for(const n of toNodes){const o=old.get(n.id);if(!o){res.add.push(n);continue}const ch=[];if(o.name!==n.name)ch.push(['name',o.name,n.name]);for(const k in n.v)if(JSON.stringify(o.v[k])!==JSON.stringify(n.v[k]))ch.push([k,o.v[k],n.v[k]]);if(ch.length)res.upd.push([n,ch])}
+ const cur=new Set(toNodes.map(n=>n.id));for(const o of D.n)if(!same||!cur.has(o.id))res.del.push({...o,_c:D.c});return res}
+const planDiff=()=>diffOf(S.deployed,S.nodes,S.cloud);
+const nChanges=D=>D.add.length+D.upd.length+D.del.length;
+const show=v=>v==null?'(auto)':Array.isArray(v)?'['+v.length+' refs]':typeof v==='string'?q(v):String(v);
+const deployedTotal=(env='prod')=>{if(!S.deployed)return 0;const cur=S.nodes,cc=S.cloud;const o=JSON.parse(S.deployed);S.nodes=o.n;S.cloud=o.c;const t=total(env);S.nodes=cur;S.cloud=cc;return t};
+function planLines(D){const L=[];for(const n of D.add)L.push(`<span class="add">  + ${tf(n.type)}.${hn(n)}</span> will be created`);for(const [n,ch] of D.upd){L.push(`<span class="upd">  ~ ${tf(n.type)}.${hn(n)}</span> will be updated in-place`);for(const [k,o,v] of ch)L.push(`      <span class="upd">~</span> ${esc(k)}: ${esc(show(o))} → ${esc(show(v))}`)}for(const o of D.del){const st=STATEFUL.has(IDX[o._c][o.type]?.eq);L.push(`<span class="del">  - ${tf(o.type)}.${esc(o.name)}</span> will be destroyed${st?'<span class="risk">data loss risk</span>':''}`)}return L.join('\n')}
+// ---------- sample data ----------
+function rng(seed){let s=seed;return()=>(s=s*16807%2147483647)/2147483647}
+function dailySeries(){const r=rng(4242);const est=Math.max(30,deployedTotal()||total('prod'));const out=[];const today=new Date(2026,11,5);for(let i=29;i>=0;i--){const d=new Date(today);d.setDate(today.getDate()-i);let v=est/30*(0.88+r()*0.22);if(i===9)v*=1.9;out.push({d,v})}return out}
+const fmtD=d=>d.toLocaleDateString('en-US',{month:'short',day:'numeric'});
+function savingsList(){const L=[];const vm=S.nodes.find(n=>['vm','k8s'].includes(E(n).eq)&&sizing(n));if(vm){const a=sizing(vm),P=PRICE[vm.type];const i=a.o.findIndex(o=>o.v===vm.v[a.p]);if(i>0){const to=a.o[i-1].v;const save=(P.m[vm.v[a.p]]??0)-(P.m[to]??0);if(save>0)L.push({id:'rs',title:`Downsize ${vm.name} to ${to}`,why:'CPU averaged 6% over the last 14 days',save,act:'Apply',fn:()=>{vm.v[a.p]=to}})}}
+ L.push({id:'disk',title:'Delete unattached 200 GB volume "vol-legacy"',why:'Not attached to any server for 41 days',save:S.cloud==='aws'?16:S.cloud==='azure'?9.6:S.cloud==='gcp'?8:S.cloud==='oci'?8.5:20,act:'Schedule cleanup'});
+ L.push({id:'snap',title:'Remove 14 snapshots older than 90 days',why:'No retention policy on manual snapshots',save:9.4,act:'Schedule cleanup'});
+ if(!S.proj.rightsize){const save=total('prod')-total('dev')>0?S.nodes.reduce((s,n)=>{const a=sizing(n);if(!a)return s;const P=PRICE[n.type];return s+((P.m[n.v[a.p]]??0)-(P.m[cheapest(n,a)]??0))},0):0;if(save>1)L.push({id:'dev',title:'Right-size the dev environment',why:'Dev uses production sizes',save,act:'Turn on',fn:()=>{S.proj.rightsize=true}})}
+ return L.filter(x=>!S.savings[x.id])}
+function seedActivity(){S.activity=[{t:'2 days ago',who:'Sara Khan',what:'Merged change request #12 "Add read replica for app-db" into prod'},{t:'3 days ago',who:'Ali Raza',what:'Opened change request #12'},{t:'5 days ago',who:'Drift scanner',what:'Found 1 drifted setting on web-fw (resolved)'},{t:'1 week ago',who:'Sara Khan',what:'Set the monthly budget to $300'},{t:'2 weeks ago',who:'Sara Khan',what:'Created project acme-shop on AWS'}];
+ S.prs=[{id:12,title:'Add read replica for app-db',author:'Ali Raza',when:'3 days ago',status:'merged',env:'prod',add:1,upd:0,del:0,cost:24.8,checks:[],appr:['Sara Khan']}];
+ S.modules=[{name:'network-baseline',ver:'1.3.0',desc:'VPC, two subnets and a firewall with safe defaults',items:[['vpc','net'],['subnet','public'],['subnet','private'],['fw','base-fw']],by:'Sara Khan',when:'2 weeks ago',uses:4},{name:'postgres-ha',ver:'2.0.1',desc:'Managed Postgres with backups, encryption and private access',items:[['db-pg','pg-main']],by:'Ali Raza',when:'1 month ago',uses:3}]}
+// ---------- charts ----------
+function costChart(el,data,est,budget){const draw=()=>{const W=el.clientWidth,H=el.clientHeight;if(!W)return;const m={l:46,r:12,t:12,b:26};const iw=W-m.l-m.r,ih=H-m.t-m.b;const dm=Math.max(...data.map(d=>d.v),est);const bIn=budget&&budget<dm*1.6;const raw=Math.max(dm,bIn?budget:0)*1.1;const st=[1,2,2.5,5,10].map(k=>k*10**Math.floor(Math.log10(raw/3))).find(s=>raw/s<=4)||raw/3;const mx=Math.ceil(raw/st)*st;const y=v=>m.t+ih-v/mx*ih;const bw=iw/data.length;const ticks=[];for(let v=0;v<=mx+1e-9;v+=st)ticks.push(v);
+ let s=ticks.map(t=>`<line x1="${m.l}" x2="${W-m.r}" y1="${y(t)}" y2="${y(t)}" stroke="var(--line)"/><text x="${m.l-8}" y="${y(t)+4}" text-anchor="end" font-size="11" fill="var(--mute)">$${+t.toFixed(1)}</text>`).join('');
+ s+=data.map((d,i)=>{const x=m.l+i*bw+1,h=Math.max(1,ih-(y(d.v)-m.t)),over=d.v>est*1.25;return `<rect x="${x}" y="${y(d.v)}" width="${Math.max(1,bw-2)}" height="${h}" rx="3" fill="${over?'var(--warn)':'var(--acc)'}" opacity="${over?1:.85}"/><rect class="hit" data-i="${i}" x="${m.l+i*bw}" y="${m.t}" width="${bw}" height="${ih}" fill="transparent"/>`}).join('');
+ s+=`<line x1="${m.l}" x2="${W-m.r}" y1="${y(est)}" y2="${y(est)}" stroke="var(--ink)" stroke-width="2" stroke-dasharray="5 4"/>`;
+ if(bIn)s+=`<line x1="${m.l}" x2="${W-m.r}" y1="${y(budget)}" y2="${y(budget)}" stroke="var(--crit)" stroke-width="1.5" stroke-dasharray="2 3"/>`;
+ s+=data.map((d,i)=>i%(W<520?10:7)===0?`<text x="${m.l+i*bw+bw/2}" y="${H-6}" text-anchor="middle" font-size="11" fill="var(--mute)">${fmtD(d.d)}</text>`:'').join('');
+ el.querySelector('svg').innerHTML=s;const tip=el.querySelector('.tip');el.querySelector('svg').onmousemove=ev=>{const h=ev.target.closest('.hit');if(!h){tip.style.opacity=0;return}const d=data[+h.dataset.i];tip.innerHTML=`<b>${fmtD(d.d)}</b> · ${money(d.v)}${d.v>est*1.25?' · spike':''}`;tip.style.left=(m.l+(+h.dataset.i+.5)*bw)+'px';tip.style.top=(y(d.v)-6)+'px';tip.style.opacity=1};el.querySelector('svg').onmouseleave=()=>tip.style.opacity=0};
+ draw();const ro=new ResizeObserver(draw);ro.observe(el);OBS.push(ro)}
+let OBS=[];
+// ---------- shell ----------
+function pageHead(t,p,acts=''){return `<div class="ph"><div><h1>${t}</h1><p>${p}</p></div><div class="acts">${acts}</div></div>`}
+let BUSY=false,QUEUED=false;function render(){if(BUSY){QUEUED=true;return}BUSY=true;try{applyPrices();POL=policies();OBS.forEach(o=>o.disconnect());OBS=[];renderNav();renderTopbar();const f={catalog:pCatalog,overview:pOverview,design:pDesign,changes:pChanges,security:pSecurity,cost:pCost,drift:pDrift,modules:pModules,activity:pActivity,settings:pSettings}[S.page]||CPAGES[S.page];(f||pOverview)();syncRoute();if(S.page==='design')maybeHelp()}finally{BUSY=false}if(QUEUED){QUEUED=false;setTimeout(render,0)}}
+function refresh(){if(BUSY){QUEUED=true;return}if(S.page==='design'){POL=policies();renderNav();renderBoard();renderDrawer();renderStats()}else render()}
+// ---------- overview ----------
+
+function pDesign(){$('main').innerHTML=`<div class="design${S.sel?' withsel':''}" id="design"><aside class="left"><div class="ltabs" role="tablist" id="ltabs"></div><div class="lbody" id="lbody"></div></aside><section class="center"><div class="stage"><div class="scroll" id="scroll"><div id="sizer"><div id="board"><div id="zones" aria-hidden="true"></div><svg id="edges"></svg><div id="nodes"></div><div id="elabs"></div></div></div></div><div class="ai"><svg class="i spark" viewBox="0 0 18 18"><path d="M9 2.5l1.6 4.9L15.5 9l-4.9 1.6L9 15.5l-1.6-4.9L2.5 9l4.9-1.6z"/></svg><input id="prompt" value="Web app with Postgres, Redis cache and a CDN" aria-label="Describe your infrastructure"><button class="btn pri sm" id="gen">Generate</button></div><div class="draft" id="draft"${S.draft?'':' hidden'}><span id="drafttxt">${S.draft?esc(S.draft.msg):''}</span><button class="btn sm" data-go="changes">View plan</button><button class="btn sm" id="ddiscard">Discard</button><button class="btn pri sm" id="dkeep">Keep</button></div><div class="cbar"><div class="ctools"><div class="grp"><button id="zo" aria-label="Zoom out">−</button><span id="zl">100%</span><button id="zi" aria-label="Zoom in">+</button></div><div class="grp"><button id="fit">Fit</button><button id="lay" title="Group resources by what they do">Tidy</button></div><div class="grp"><button id="impact" aria-pressed="${!!S.impact}" title="Show what the pending changes will do">Changes</button><button id="links" aria-pressed="${S.links==='all'}" title="Show every link label, including network plumbing">All links</button><button id="undo">Undo</button><button id="clear">Clear</button></div></div><div class="stats" id="stats"></div></div></div><section class="drawer${S.drawer?'':' min'}" id="drawer"></section></section><aside class="right" id="insp"></aside></div>`;
+ renderLeft();renderBoard();renderDrawer();renderStats();renderInsp();const ro=new ResizeObserver(()=>boardSize());ro.observe($('scroll'));OBS.push(ro);requestAnimationFrame(fit)}
+function renderLeft(){$('ltabs').innerHTML=[['svc','Services'],['tpl','Blueprints']].map(([k,l])=>`<button role="tab" data-lt="${k}" aria-selected="${S.ltab===k}">${l}</button>`).join('');const b=$('lbody');
+ if(S.ltab==='svc'){b.innerHTML=`<div style="padding:12px 14px 6px"><input class="search" id="q" type="search" placeholder="Search ${CAT[S.cloud].length} ${CL[S.cloud].label} services" aria-label="Search services"></div><div id="catl"></div>`;renderCat('')}
+ else b.innerHTML=`<div style="padding:14px"><p class="explain" style="margin-bottom:12px">Ready-made designs. Each one is built from ${CL[S.cloud].label} services and adds any required dependencies for you.</p>${Object.entries(TPL).map(([k,t])=>{const tiles=t.items.map(([eq])=>CAT[S.cloud].find(x=>x.eq===eq)).filter(Boolean);return `<button class="tcard" data-t="${k}"><b>${t.name}</b><span class="muted">${t.sub}</span><span class="tiles">${tiles.map(e=>`<span class="tile" style="--cc:var(--c-${e.cat})" title="${esc(e.label)}">${ico(e.cat)}</span>`).join('')}</span></button>`}).join('')}${S.modules.length?`<h4 style="margin:16px 0 8px;font-size:12px;color:var(--mute)">Team modules</h4>${S.modules.map((m,i)=>`<button class="tcard" data-mod="${i}"><b>${esc(m.name)} <span class="pill">v${esc(m.ver)}</span></b><span class="muted">${esc(m.desc)}</span></button>`).join('')}`:''}</div>`}
+function renderCat(qq){const L=$('catl');if(!L)return;L.innerHTML=CORDER.map(k=>{const items=CAT[S.cloud].filter(e=>e.cat===k&&(!qq||(e.label+' '+e.type+' '+CATS[k][0]).toLowerCase().includes(qq)));if(!items.length)return '';const open=qq||S.open[k]===true;return `<details class="cg" data-k="${k}"${open?' open':''} style="--cc:var(--c-${k})"><summary><span class="tile">${ico(k)}</span>${CATS[k][0]}<span class="n">${items.length}</span><span class="chev">${ico('chev',UI)}</span></summary>${items.map(e=>`<button class="svc" draggable="true" data-type="${e.type}"><span class="t">${esc(e.label)}<small>${e.type}</small></span><span class="plus">${ico('plus',UI)}</span></button>`).join('')}</details>`}).join('')||'<p class="explain" style="padding:14px">No services match.</p>'}
+function boardSize(){const sc=$('scroll');if(!sc)return;const V=vis().concat(S.impact?planDiff().del.filter(o=>o._c===S.cloud):[]);const w=Math.max(sc.clientWidth/S.z,...V.map(n=>n.x+260)),h=Math.max(sc.clientHeight/S.z,...V.map(n=>n.y+130));const b=$('board');b.style.width=w+'px';b.style.height=h+'px';b.style.transform=`scale(${S.z})`;$('sizer').style.width=w*S.z+'px';$('sizer').style.height=h*S.z+'px';const e=$('edges');e.setAttribute('width',w);e.setAttribute('height',h);$('zl').textContent=Math.round(S.z*100)+'%'}
+// Links to network plumbing (VPCs, subnets, routes) are faint until selected or "All links" is on.
+const PLUMB=new Set(['vpc','subnet','rt','igw','nat','ip','gip','rg','project','router']);
+function drawEdges(){let s='',lb='';const sel=S.sel;const lv={};for(const p of POL)if(p.n&&lv[p.n.id]!=='high')lv[p.n.id]=p.sev;
+ for(const j of S.nodes.filter(isJ)){const [L1,L2]=endsOf(j);for(const A of L1)for(const B of L2){if(isJ(A)||isJ(B))continue;const [P,Q]=A.x<=B.x?[A,B]:[B,A];const x1=P.x+212,y1=P.y+31,x2=Q.x,y2=Q.y+31;const sameCol=Math.abs(x1-212-x2)<30;const hot=sel===j.id||sel===A.id||sel===B.id;const col=hot?'var(--acc)':'var(--mute)';let d,mx,my;if(sameCol){const xr=P.x+212+30;d=`M${P.x+212} ${y1}C${xr} ${y1},${xr} ${y2},${Q.x+212} ${y2}`;mx=xr-6;my=(y1+y2)/2}else{const k=Math.max(40,Math.abs(x2-x1)/2);d=`M${x1} ${y1}C${x1+k} ${y1},${x2-k} ${y2},${x2} ${y2}`;mx=(x1+x2)/2;my=(y1+y2)/2}
+  const plumbJ=PLUMB.has(E(A)?.eq)||PLUMB.has(E(B)?.eq);const showL=S.links==='all'||hot||lv[j.id]||!plumbJ;s+=`<path d="${d}" fill="none" stroke="${col}" stroke-opacity="${hot?1:S.links==='all'||!plumbJ?.55:.25}" stroke-width="${hot?2:1.4}" stroke-dasharray="6 4"/>`;if(showL)lb+=`<button class="elab${sel===j.id?' sel':''}${lv[j.id]==='high'?' h':lv[j.id]==='med'?' m':''}" data-jid="${j.id}" style="left:${mx}px;top:${my}px" title="${esc(tf(j.type))}">${esc(E(j).label)}</button>`}}
+ for(const n of vis())for(const p of refsOf(n)){if(isJ(p))continue;const x1=p.x+212,y1=p.y+31,x2=n.x,y2=n.y+31,d=Math.max(40,Math.abs(x2-x1)/2);const hot=sel&&(n.id===sel||p.id===sel);const col=hot?'var(--acc)':'var(--mute)';const pl=!hot&&S.links!=='all'&&PLUMB.has(E(p)?.eq);s+=`<path d="M${x1} ${y1}C${x1+d} ${y1},${x2-d} ${y2},${x2-2} ${y2}" fill="none" stroke="${col}" stroke-opacity="${hot?1:pl?.12:.4}" stroke-width="${hot?2:1.3}"/><circle cx="${x1}" cy="${y1}" r="3" fill="var(--bg)" stroke="${col}" stroke-opacity="${hot?1:.6}"/><circle cx="${x2}" cy="${y2}" r="3" fill="${col}" fill-opacity="${hot?1:.6}"/>`}$('edges').innerHTML=s;const el=$('elabs');if(el)el.innerHTML=lb}
+function ghostNodes(D){return D.del.filter(o=>o._c===S.cloud&&IDX[o._c][o.type]).map(o=>{const e=IDX[o._c][o.type];return `<div class="node ghost" style="left:${o.x}px;top:${o.y}px;--cc:var(--c-${e.cat})" role="img" aria-label="${esc(o.name)} will be deleted"><span class="tile">${ico(e.cat)}</span><span class="tx"><b>${esc(o.name)}</b><small>${esc(e.label)}</small></span><span class="chg del">− delete</span></div>`})}
+function renderBoard(){if(!$('nodes'))return;const lv={};for(const p of POL)if(p.n&&lv[p.n.id]!=='high')lv[p.n.id]=p.sev;const D=planDiff();const ad=new Set(D.add.map(n=>n.id)),up=new Set(D.upd.map(x=>x[0].id));
+ const im=S.impact;const ghosts=im?ghostNodes(D):[];$('board').classList.toggle('impact',!!im);
+ $('zones').innerHTML=zoneFrames().map(f=>`<div class="zone" data-zone="${f.z}" style="left:${f.x}px;top:${f.y}px;width:${f.w}px;height:${f.h}px"><b>${f.label}</b><span>${f.n}</span></div>`).join('');
+ $('nodes').innerHTML=vis().map(n=>{const e=E(n);const l=lv[n.id];const ic=im?(ad.has(n.id)?' im-add':up.has(n.id)?' im-upd':' im-same'):'';return `<div class="node${n.id===S.sel?' sel':''}${ic}" data-id="${n.id}" tabindex="0" role="button" aria-label="${esc(n.name)}, ${esc(e.label)}" style="left:${n.x}px;top:${n.y}px;--cc:var(--c-${e.cat})"><span class="tile">${ico(e.cat)}</span><span class="tx"><b>${esc(n.name)}</b><small>${esc(e.label)}</small></span>${l==='high'?'<i class="st h" title="High-severity issue"></i>':l==='med'?'<i class="st m" title="Medium issue"></i>':''}<span class="hdl" title="Drag to connect"></span>${ad.has(n.id)?'<span class="chg add">+ new</span>':up.has(n.id)?'<span class="chg upd">~ changed</span>':''}</div>`}).join('')+ghosts.join('')+(vis().length?'':'<div class="emptyb"><div><b>Start with a blueprint or a sentence</b><br>Use the box above, the Blueprints tab, or press Ctrl K to add any service.</div></div>');
+ boardSize();drawEdges()}
+function renderStats(){if(!$('stats'))return;const h=sevCount('high'),t=total(S.env),D=planDiff();$('stats').innerHTML=`<button class="stat" data-go="security"><svg class="i" viewBox="0 0 18 18" style="color:${scoreCol(score())}">${IC.sec}</svg>Checks <b>${score()}</b>/100</button><button class="stat" data-go="cost"><b>${money(t)}</b>/mo ${S.env}${S.proj.budget&&t>S.proj.budget?' <span class="pill m">over budget</span>':''}</button><button class="stat" data-go="changes"><b>${nChanges(D)}</b> pending changes</button>`}
+function renderDrawer(){const d=$('drawer');if(!d)return;const F=files();if(!F[S.file])S.file='main.tf';d.classList.toggle('min',!S.drawer);
+ d.innerHTML=`<div class="dhead">${Object.keys(F).map(k=>`<button class="f" data-f="${k}" aria-selected="${k===S.file&&S.drawer}">${k}</button>`).join('')}<span class="grow"></span>${S.drawer?`<label><input type="checkbox" id="learn"${S.learn?' checked':''}> Explain</label><button class="btn sm" id="copy">Copy</button><button class="btn sm" id="copyall">Copy all</button>`:''}<button class="btn sm ghost" id="tdrawer">${S.drawer?'Hide code':'Show code'}</button></div>${S.drawer?`<pre class="code">${hl(F[S.file],S.file.endsWith('.md'))}</pre>`:''}`}
+function field(n,a,i){const v=n.v[a.p],id='a'+i,lab=esc(plab(a.p)),dis=can('edit')?'':' disabled';
+ if('bpx'.includes(a.t))return `<div class="f2"><div class="tg"><label for="${id}">${lab} ${a.t==='p'?'<span class="pill h">public</span>':a.t==='x'?'<span class="pill a">security</span>':''}</label><input type="checkbox" class="switch" id="${id}" data-i="${i}"${v?' checked':''}${dis}></div></div>`;
+ if(a.t==='e'){const P=PRICE[n.type];const sz=sizing(n)===a;return `<div class="f2"><label for="${id}">${lab}${sz?' <span class="pill a">per environment</span>':''}</label><select id="${id}" data-i="${i}"${dis}>${a.o.map(o=>`<option value="${esc(o.v)}"${o.v===v?' selected':''}>${esc(o.v)}${P&&P.k===a.p&&P.m&&P.m[o.v]!=null?` · ${money(P.m[o.v])}/mo`:''}${o.risk?' · not recommended':''}</option>`).join('')}</select>${sz&&S.proj.rightsize?`<span class="muted" style="font-size:12px">Prod and staging use this. Dev uses ${esc(cheapest(n,a))}.</span>`:''}</div>`}
+ if(a.t==='r'||a.t==='q'||a.t==='T'){const L=ofTF(a.o.type).filter(x=>x!==n&&!isJ(x)),cur=refR(n,a),tl=IDX[S.cloud][a.o.type]?.label||a.o.type;const rl=`${a.exp?'Attach to ':''}${esc(tl)} <code>${esc(a.p)}</code>${a.req?'':' <span class="pill">optional</span>'}`;if(!L.length)return `<div class="f2"><span class="l">${rl}</span><button class="btn sm" data-addt="${a.o.type}"${dis}>+ Add ${esc(tl)}</button></div>`;return `<div class="f2"><label for="${id}">${rl}</label><select id="${id}" data-i="${i}" data-ref="1"${dis}>${a.req?'':`<option value="-1"${cur?'':' selected'}>None</option>`}${L.map(x=>`<option value="${x.id}"${x===cur?' selected':''}>${esc(x.name)}</option>`).join('')}</select></div>`}
+ if(a.t==='R'){const L=ofTF(a.o.type).filter(x=>x!==n&&!isJ(x)),sel=refList(n,a),tl=IDX[S.cloud][a.o.type]?.label||a.o.type;const lab=`${esc(tl)} <code>${esc(a.p)}</code>`;if(!L.length)return `<div class="f2"><span class="l">${lab}</span><button class="btn sm" data-addt="${a.o.type}"${dis}>+ Add ${esc(tl)}</button></div>`;return `<div class="f2"><span class="l">${lab}</span><div class="cl">${L.map(x=>`<label><input type="checkbox" data-i="${i}" data-mid="${x.id}"${sel.includes(x)?' checked':''}${dis}>${esc(x.name)}</label>`).join('')}</div></div>`}
+ if(a.t==='o')return '';
+ const shown=a.t==='s'?res(n,v):v;return `<div class="f2"><label for="${id}">${lab}${a.t==='v'?' <span class="pill">variable</span>':''}</label><input type="text" class="${'jvcl'.includes(a.t)?'mono':''}" id="${id}" data-i="${i}" value="${esc(shown)}" autocomplete="off" spellcheck="false"${dis}></div>`}
+function joinHead(j){const [L1,L2]=endsOf(j);const nm=L=>L.map(x=>`<button class="btn sm" data-jump="${x.id}">${esc(x.name)}</button>`).join(' ')||'<span class="pill h">missing</span>';return `<div class="sec"><h4>Connects</h4><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">${nm(L1)}<span class="muted">↔</span>${nm(L2)}</div><p class="explain" style="margin-top:8px">${esc(E(j).label)}. Bunyaad writes this as a <code>${esc(tf(j.type))}</code> resource.</p></div>`}
+function linksSec(n){const J=joinsOf(n);const cands=vis().filter(x=>x!==n&&connOptions(n,x).length);const dis=can('edit')?'':' disabled';return `<div class="sec"><h4>Connections</h4>${J.map(j=>{const other=endsOf(j).flat().filter(x=>x!==n);return `<div class="iss" style="grid-template-columns:minmax(0,1fr) auto"><span><b style="font-weight:500">${esc(E(j).label)}</b><br><span class="muted" style="font-size:12px">${other.map(x=>esc(x.name)).join(', ')}</span></span><span style="display:flex;gap:4px"><button class="btn sm" data-jump="${j.id}">Edit</button><button class="btn sm" data-unj="${j.id}"${dis}>Remove</button></span></div>`}).join('')}<div class="f2" style="margin-top:8px"><label for="addconn">Connect to another resource</label><select id="addconn"${dis}><option value="">Choose a resource…</option>${cands.map(x=>`<option value="${x.id}">${esc(x.name)} · ${esc(E(x).label)}</option>`).join('')}</select><span class="muted" style="font-size:12px">${cands.length} resources on the board can connect to ${esc(n.name)}. You can also drag from the blue dot on its right edge.</span></div></div>`}
+function usedBy(n){const groups=[];for(const e of CAT[S.cloud]){if(e.type===n.type||e.join)continue;const srcs=ofT(e.type);if(!srcs.length)continue;e.attrs.forEach((a,i)=>{if(!'rqRT'.includes(a.t)||tf(a.o.type)!==tf(n.type))return;groups.push({e,a,i,srcs})})}if(!groups.length)return '';const dis=can('edit')?'':' disabled';
+ return `<div class="sec"><h4>Used by</h4>${groups.map(({e,a,i,srcs})=>`<div class="f2"><span class="l">${esc(e.label)} <code>${esc(a.p)}</code></span><div class="cl">${srcs.map(s=>{const on=a.t==='R'?refList(s,a).includes(n):refR(s,a)===n;const lock=on&&a.req&&a.t!=='R';return `<label title="${lock?'Required: pick another '+esc(E(n).label)+' on '+esc(s.name)+' to move it':''}"><input type="checkbox" data-rev="${s.id}" data-ri="${i}"${on?' checked':''}${lock?' disabled':dis}>${esc(s.name)}${!on&&a.t!=='R'&&refR(s,a)?` <span class="muted" style="font-size:12px">(now ${esc(refR(s,a).name)})</span>`:''}</label>`}).join('')}</div></div>`).join('')}</div>`}
+function renderInsp(){const el=$('insp');if(!el)return;$('design').classList.toggle('withsel',!!S.sel);const n=byId(S.sel);
+ if(!n){el.innerHTML=`<div class="ib"><div class="sec"><h4>How to use the designer</h4><p class="explain">1. Add services from the left, or describe what you need in the box above.<br>2. Click a resource to edit it here.<br>3. Switch the cloud at the top to convert the whole design.<br>4. When ready, open <b>Changes</b> to review and ship.</p></div><div class="sec"><h4>Top issues</h4>${POL.slice(0,5).map(p=>`<div class="iss"><span class="pill ${p.sev==='high'?'h':p.sev==='med'?'m':''}">${p.sev}</span><span>${esc(p.text)}</span><button class="btn sm" data-act="fixpol:${POL.indexOf(p)}">${esc(p.fl)}</button></div>`).join('')||'<p class="explain">No issues.</p>'}</div><div class="sec"><h4>Shortcuts</h4><p class="explain">Ctrl K add a service · Delete remove · Ctrl Z undo</p></div></div>`;return}
+ const e=E(n);const issues=POL.filter(p=>p.n===n);let body='';
+ if(S.itab==='set'){const groups={};const conn=[];e.attrs.forEach((a,i)=>{if('rRqT'.includes(a.t)){conn.push([a,i]);return}const segs=a.p.split('.');const g=segs.length>1&&segs[0]!=='tags'?segs[0].replace(/_/g,' '):'General';(groups[g]=groups[g]||[]).push([a,i])});
+  body=(issues.length?`<div class="sec"><h4>Issues</h4>${issues.map(p=>`<div class="iss"><span class="pill ${p.sev==='high'?'h':p.sev==='med'?'m':''}">${p.sev}</span><span>${esc(p.text.replace(n.name+': ',''))}</span><button class="btn sm" data-act="fixpol:${POL.indexOf(p)}">${esc(p.fl)}</button></div>`).join('')}</div>`:'')+(e.join?joinHead(n):'')+(conn.length?`<div class="sec"><h4>${e.join?'Settings of this connection':'Connected to'}</h4>${conn.filter(([a])=>!(e.join&&e.join.includes(a.p))).map(([a,i])=>field(n,a,i)).join('')||'<p class="explain">No other references.</p>'}</div>`:'')+(e.join?'':linksSec(n)+usedBy(n))+Object.entries(groups).map(([g,L])=>`<div class="sec"><h4>${esc(g[0].toUpperCase()+g.slice(1))}</h4>${L.map(([a,i])=>field(n,a,i)).join('')}</div>`).join('')+`<div class="sec"><h4>About this service</h4><p class="explain">${CATS[e.cat][1]}</p></div>`}
+ else body=`<pre class="mini">${hl(genNode(n,{literal:true}))}</pre>`;
+ el.innerHTML=`<div class="ih" style="--cc:var(--c-${e.cat==='lnk'?'mon':e.cat})"><span class="tile">${ico(e.cat)}</span><div style="flex:1;min-width:0"><input id="nm" value="${esc(n.name)}" maxlength="40" aria-label="Resource name" autocomplete="off"${can('edit')?'':' disabled'}><div class="ty">${esc(e.label)} · ${tf(n.type)}</div><div class="ty">${price(n)?`${money(price(n))}/mo in ${S.env}`:'No fixed monthly cost'}</div></div><button class="btn ghost sm" id="desel" aria-label="Close">✕</button></div><div class="itabs" role="tablist"><button role="tab" data-it="set" aria-selected="${S.itab==='set'}">Settings</button><button role="tab" data-it="code" aria-selected="${S.itab==='code'}">Code</button></div><div class="ib">${body}</div><div class="ifoot">${e.join?'':'<button class="btn sm" id="dup">Duplicate</button>'}<button class="btn sm danger" id="del">${e.join?'Remove connection':'Delete'}</button></div>`}
+function hl(src,md){if(md)return esc(src).replace(/^(#+ .*)$/gm,'<span class="k">$1</span>');return src.split('\n').map(line=>{const e=line.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');if(e.trim().startsWith('#'))return `<span class="c">${e}</span>`;const j=e.indexOf(' # ');const b=j>-1?e.slice(0,j):e,t=j>-1?`<span class="c">${e.slice(j)}</span>`:'';return b.replace(/"(?:[^"\\]|\\.)*"/g,m=>`<span class="s">${m}</span>`).replace(/^(\s*)(resource|variable|output|provider|terraform|backend|required_providers|locals|encryption|key_provider|method|state|plan|run|assert)\b/,'$1<span class="k">$2</span>').replace(/= (true|false|-?\d[\d.]*)$/,'= <span class="nn">$1</span>').replace(/\b(var|local)\.(\w+)/g,'<span class="vv">$1.$2</span>')+t}).join('\n')}
+function fit(){const sc=$('scroll');if(!sc)return;const V=vis();if(!V.length){S.z=1;boardSize();return}const w=Math.max(...V.map(n=>n.x+250)),h=Math.max(...V.map(n=>n.y+110));S.z=Math.max(.45,Math.min(1,sc.clientWidth/w,sc.clientHeight/h));boardSize();sc.scrollTo(0,0)}
+function addFromUI(type,pos){if(!guard('edit'))return;snap();added=0;const prev=S.page==='design'?byId(S.sel):null;const n=addNode(type);if(!n)return;let ctx='';if(prev&&!isJ(prev)){const o=connOptions(n,prev);if(o.length){applyOpt(o[0]);ctx=` and connected to ${prev.name}`}}placeNew();if(pos){n.x=pos.x;n.y=pos.y}S.sel=n.id;S.itab='set';log(`Added ${n.name} (${E(n).label})`);if(S.page!=='design'){S.page='design';render()}else{refresh();renderInsp()}requestAnimationFrame(()=>{const el=document.querySelector(`.node[data-id="${n.id}"]`);if(el)el.scrollIntoView({block:'nearest',inline:'nearest'})});toast(`${E(n).label} added${ctx}`+(added?`, plus ${added} required dependenc${added>1?'ies':'y'}`:''))}
+function delSel(){const n=byId(S.sel);if(!n||!guard('edit'))return;snap();S.nodes=S.nodes.filter(x=>x!==n);prune();S.sel=null;log(`Removed ${n.name}`);refresh();renderInsp();toast(`${n.name} removed. Press Ctrl Z to undo.`)}
+function loadTpl(k){if(!guard('edit'))return;snap();S.nodes=[];S.ghost=null;const {skip,first}=build(TPL[k].items);applyLinks(TPL[k].links);placeNew();autoLayout();S.sel=first?first.id:null;log(`Started from the "${TPL[k].name}" blueprint`);render();toast(`${TPL[k].name}: ${S.nodes.length} resources`+(added?`, ${added} dependencies added for you`:'')+(skip.length?`. No ${CL[S.cloud].label} equivalent for: ${skip.join(', ')}`:''))}
+function convert(to){if(to===S.cloud)return;if(!guard('edit'))return;const from=S.cloud;if(!S.nodes.length){S.cloud=to;S.scan=null;render();return}snap();const items=[],pairs=[];for(const n of vis()){const e=E(n);if(!e)continue;const ca=e.attrs.find(a=>a.t==='c'||a.t==='k');items.push([e.eq,n.name,ca?{cidr:n.v[ca.p]}:{}]);for(const p of refsOf(n))if(!isJ(p))pairs.push([n.name,p.name])}for(const j of S.nodes.filter(isJ)){const [L1,L2]=endsOf(j);for(const A of L1)for(const B of L2)pairs.push([A.name,B.name,j.name,E(j).eq])}const G=S.ghost||{items:[],pairs:[]};for(const it of G.items)if(!items.some(x=>x[1]===it[1]))items.push(it);for(const pr of G.pairs)if(!pairs.some(x=>x[0]===pr[0]&&x[1]===pr[1]))pairs.push(pr);
+ S.cloud=to;S.nodes=[];S.scan=null;const keep=items.filter(([eq])=>!INFRA.includes(eq)||CAT[to].some(x=>x.eq===eq));const {skip}=build(keep);const lost=[];for(const pr of pairs){if(!connectByName(pr[0],pr[1],pr[2],pr[3]))lost.push(pr)}S.ghost={items:keep.filter(([eq])=>!CAT[to].some(x=>x.eq===eq)),pairs:lost};placeNew();autoLayout();S.sel=null;log(`Converted the design from ${CL[from].label} to ${CL[to].label}`);render();toast(`Converted ${CL[from].label} → ${CL[to].label}: ${S.nodes.length} resources`+(skip.length?`. No equivalent for: ${[...new Set(skip)].join(', ')} (kept in the design and restored if you switch back)`:''))}
+const EXTRA={cache:/redis|cache|valkey/,queue:/queue|jobs|worker/,cdn:/cdn|edge/,dns:/dns|domain/,search:/search|elastic/,alarm:/alert|monitor/,backup:/backup/,secret:/secret|vault/,registry:/registry|docker|image/,auth:/login|auth|users/,email:/email|smtp/,ai:/\bai\b|openai|llm|model/};
+function generate(){if(!guard('edit'))return;const p=$('prompt').value.toLowerCase();const k=/kube|k8s|aks|eks|gke|microservice|container/.test(p)?'k8s':/serverless|lambda|function/.test(p)?'api':/static|landing|portfolio|blog/.test(p)?'site':/web|tier|app|wordpress|shop|store|server|postgres|database|api/.test(p)?'web':null;
+ if(!k){toast('Try: "web app with Postgres and Redis", "serverless API with a queue", "Kubernetes platform", "static website".');return}
+ const before=snapObj();const n0=S.nodes.length;snap();const items=[...TPL[k].items];for(const eq in EXTRA)if(EXTRA[eq].test(p)&&!items.some(x=>x[0]===eq))items.push([eq,eq+'-1']);const {skip,first}=build(items);applyLinks(TPL[k].links);placeNew();autoLayout();if(first)S.sel=first.id;
+ S.draft={before,msg:`AI draft: ${S.nodes.length-n0} resources added on ${CL[S.cloud].label}. Review the plan and policies, then keep or discard.`+(skip.length?` Skipped: ${skip.join(', ')}.`:'')};log(`Generated an AI draft from "${$('prompt').value}"`);pDesign();renderNav()}
+function endDraft(keep){if(!S.draft)return;if(!keep){restore(S.draft.before);toast('Draft discarded')}else toast('Draft kept. Open Changes to review and ship it.');log(keep?'Kept the AI draft':'Discarded the AI draft');S.draft=null;render()}
+// ---------- changes ----------
+function prChecks(){const F=files();const hi=sevCount('high');const D=planDiff();const dCost=total('prod')-deployedTotal();const st=D.del.filter(o=>STATEFUL.has(IDX[o._c][o.type]?.eq)).length;const tests=testsFile();const na=(tests.match(/assert \{/g)||[]).length;
+ return [['Validate configuration',!F['main.tf'].includes('TODO'),F['main.tf'].includes('TODO')?'Missing required resources':`${S.engine==='opentofu'?'tofu':'terraform'} validate passed`],['Security policies',hi===0,hi?`${hi} high-severity finding${hi>1?'s':''}`:`${POL.length} lower findings, none blocking`],['Tests',testsPass(),`${na} assertions in tests/security.tftest.hcl${testsPass()?' passed':' · some failed'}`],['Cost impact',!(S.proj.budget&&total('prod')>S.proj.budget),`${dCost>=0?'+':''}${money(dCost)}/mo in prod`],['Destructive changes',st===0,st?`${st} stateful resource${st>1?'s':''} would be destroyed`:'No data loss']]}
+// ---------- change review in plain words ----------
+// Settings that make the cloud stop or replace a resource when they change.
+const RESTART=new Set(['instance_type','instance_class','node_type','size','sku_name','machine_type','shape','tier','engine_version','version','ami','image','image_id','source_image','availability_zone','location','region']);
+const isStateful=(c,type)=>STATEFUL.has(IDX[c]?.[type]?.eq);
+function reviewOf(D){const out=[];let risk=0,why='';const bump=(r,w)=>{if(r>risk){risk=r;why=w}};
+ for(const n of D.add){const e=E(n);const pr=priceEnv(n,S.env);out.push(['add',`Adds ${aOrAn(e.label)} <b>${esc(n.name)}</b>${pr>0?`, about ${money(pr)}/mo`:''}.`])}
+ for(const [n,ch] of D.upd){const e=E(n);const rs=ch.filter(([k])=>RESTART.has(k));const parts=ch.slice(0,3).map(([k,o,v])=>`${esc(k.replace(/_/g,' '))} from ${esc(show(o))} to ${esc(show(v))}`);
+  let t=`Changes <b>${esc(n.name)}</b> (${esc(e.label)}): ${parts.join('; ')}${ch.length>3?` and ${ch.length-3} more`:''}.`;
+  if(rs.length){t+=` <span class="rw">The cloud restarts or replaces it to apply this: expect a short outage. Merge in a quiet hour.</span>`;bump(isStateful(S.cloud,n.type)?2:1,'short outage')}
+  out.push(['upd',t])}
+ for(const o of D.del){const e=IDX[o._c]?.[o.type];const st=isStateful(o._c,o.type);
+  out.push(['del',`<b>${esc(o.name)}</b> (${esc(e?.label||o.type)}) will be deleted.${st?' <span class="rw">Its data is lost for good unless you back it up first.</span>':''}`]);bump(st?3:1,st?'data loss':'resources deleted')}
+ {const hc=sevCount('high');if(hc)bump(2,`${hc} high-severity check finding${hc>1?'s':''}`)}
+ return {items:out,risk:['Low','Medium','High','High'][risk],why:risk?why:'nothing is deleted or restarted'}}
+const aOrAn=w=>(/^[aeiou]/i.test(w)||/^[AEFHILMNORSX][A-Z0-9]/.test(w)?'an ':'a ')+esc(w);
+function changeReview(D){const nc=nChanges(D);const before=deployedTotal(S.env),after=total(S.env),dc=after-before;
+ if(!nc)return `<section class="card review"><div class="bd"><h2>Nothing to change</h2><p class="muted" style="margin:6px 0 0">The design matches what is deployed in ${esc(S.env)}. Edit the diagram to plan a change.</p></div></section>`;
+ const R=reviewOf(D);const rc=R.risk==='High'?'h':R.risk==='Medium'?'m':'g';
+ return `<section class="card review" aria-label="Change review"><div class="bd">
+  <div class="rvhead"><span class="pill ${rc} rv-risk">${R.risk} risk: ${esc(R.why)}</span>${D.add.length?`<span class="pill g">+${D.add.length} create</span>`:''}${D.upd.length?`<span class="pill m">~${D.upd.length} update</span>`:''}${D.del.length?`<span class="pill h">−${D.del.length} delete</span>`:''}<span class="pill">${money(before)} → ${money(after)}/mo <b class="${dc>0?'up':dc<0?'down':''}">${dc>=0?'+':'−'}${money(Math.abs(dc))}</b></span><button class="btn sm" data-go="design" data-impact="1">See it on the diagram</button></div>
+  <h2 style="margin:16px 0 8px">In plain words</h2><ul class="rvlist">${R.items.map(([k,t])=>`<li><span class="rvk ${k}" aria-label="${k==='add'?'create':k==='upd'?'update':'delete'}">${k==='add'?'+':k==='upd'?'~':'−'}</span><span>${t}</span></li>`).join('')}</ul></div></section>`}
+function pChangesCore(){const D=planDiff(),nc=nChanges(D);const open=S.prs.find(p=>p.status==='open');const cli=S.engine==='opentofu'?'tofu':'terraform';const req=S.env==='prod'?S.proj.approvals:0;
+ let cr='';if(open){const ok=open.checks.every(c=>c[1]);const blocking=open.checks.filter(c=>!c[1]);const ap=open.appr.length>=req;
+  cr=`<div class="card" style="margin-bottom:14px"><div class="hd"><div class="prhead">${ico('git',UI)}<h3>#${open.id} ${esc(open.title)}</h3><span class="pill a">Open</span></div><small>${open.author==='You'?'You want':esc(open.author)+' wants'} to deploy ${open.add+open.upd+open.del} changes to <b>${open.env}</b> · ${S.integ.github?'github.com/acme/infra/pull/'+open.id+' (demo)':'GitHub not connected'}</small></div><div class="bd"><div class="grid g2"><div><h4 style="margin:0 0 6px;font-size:13px">Automatic checks</h4>${open.checks.map(c=>`<div class="chk"><span class="ic ${c[1]?'g':'h'}">${ico(c[1]?'check':'x',UI)}</span><span>${c[0]}<small class="muted" style="display:block">${esc(c[2])}</small></span></div>`).join('')}</div><div><h4 style="margin:0 0 6px;font-size:13px">Approvals · ${req} required for ${open.env}</h4>${[TEAM[1]].map(m=>`<div class="chk"><span class="av" style="--avc:${m.c};width:24px;height:24px;font-size:11px">${m.init}</span><span>${m.name}<small class="muted" style="display:block">${m.role} · ${open.appr.includes(m.name)?'Approved':'Review requested'}</small></span>${open.appr.includes(m.name)?'<span class="pill g">Approved</span>':`<button class="btn sm" data-pr="approve">Simulate approval</button>`}</div>`).join('')}<div class="chk"><span class="av" style="--avc:${TEAM[0].c};width:24px;height:24px;font-size:11px">YO</span><span>You<small class="muted" style="display:block">Author · cannot approve your own change</small></span></div>
+  <div style="display:flex;gap:8px;margin-top:14px;flex-wrap:wrap"><button class="btn pri" data-pr="merge"${ok&&ap?'':' disabled'}>Merge and deploy</button><button class="btn" data-pr="close">Close</button></div>${!ok?`<p class="note">Blocked by: ${blocking.map(c=>c[0]).join(', ')}. ${blocking.some(c=>c[0]==='Security policies')?'<button class="btn sm" data-act="fixall">Fix all findings</button>':''}</p>`:!ap?'<p class="note">Waiting for an approval.</p>':''}</div></div></div></div>`}
+ $('main').innerHTML=`<div class="page">${pageHead('Changes','Review exactly what will change before anything touches the cloud. Every change goes through automatic checks and a teammate approval, like a pull request.',open?'':`<button class="btn pri" data-pr="new"${nc?'':' disabled'}>Create change request</button>`)}
+ ${S.draft?`<div class="banner">${ico('bolt',UI)}<span>${esc(S.draft.msg)}</span><button class="btn sm" id="ddiscard">Discard</button><button class="btn pri sm" id="dkeep">Keep</button></div>`:''}${changeReview(D)}${cr}
+ <div class="grid g21" style="margin-bottom:14px"><div class="card"><div class="hd"><div><h2>Technical plan for ${S.env}</h2><small class="mono">${cli} plan -var-file=envs/${S.env}.tfvars</small></div><span><span class="pill g">${D.add.length} add</span> <span class="pill m">${D.upd.length} change</span> <span class="pill h">${D.del.length} destroy</span></span></div><div class="bd"><div class="planl">${nc?planLines(D):'<span class="muted">No changes. The design matches what is deployed.</span>'}</div></div></div>
+ <div class="card"><div class="hd"><div><h2>Checks preview</h2><small>What the change request will run.</small></div>${sevCount('high')?'<button class="btn sm" data-act="fixall">Fix all findings</button>':''}</div><div class="bd">${prChecks().map(c=>`<div class="chk"><span class="ic ${c[1]?'g':'h'}">${ico(c[1]?'check':'x',UI)}</span><span>${c[0]}<small class="muted" style="display:block">${esc(c[2])}</small></span></div>`).join('')}</div></div></div>
+ <div class="card"><div class="hd"><div><h2>History</h2><small>Merged and closed change requests.</small></div></div><div class="bd scrollx"><table class="tbl"><thead><tr><th>#</th><th>Title</th><th>Author</th><th>Env</th><th>Changes</th><th>Status</th><th class="r">When</th></tr></thead><tbody>${S.prs.filter(p=>p.status!=='open').map(p=>`<tr><td>${p.id}</td><td>${esc(p.title)}</td><td>${esc(p.author)}</td><td>${p.env}</td><td>+${p.add} ~${p.upd} −${p.del}</td><td><span class="pill ${p.status==='merged'?'g':''}">${p.status}</span></td><td class="r">${esc(p.when)}</td></tr>`).join('')}</tbody></table></div></div></div>`}
+function newPR(){if(!guard('edit'))return;const D=planDiff();openDlg('Create change request',`<div class="mb"><div class="field"><label for="prt">Title</label><input class="inp" id="prt" value="${esc(D.add[0]?`Add ${D.add.map(n=>n.name).slice(0,3).join(', ')}`:'Update '+(D.upd[0]?.[0].name||'infrastructure'))}"></div><p class="explain">${nChanges(D)} changes to <b>${S.env}</b>. Bunyaad runs validation, tests, policies and a cost check, then asks ${S.env==='prod'?`${S.proj.approvals} admin`:'no one'} to approve.${S.integ.github?' A pull request is opened in acme/infra.':''}</p></div><div class="mf"><button class="btn" data-close>Cancel</button><button class="btn pri" id="prgo">Create</button></div>`)}
+// ---------- security ----------
+function pSecurity(){const f=S.sevf;const L=POL.filter(p=>f==='all'||p.sev===f);const pr=S.integ.github&&S.proj.approvals>0;
+ const fwRes=FW.map(fw=>{const res=fw.c.map(([name,...areas])=>{const ok=areas.every(a=>a==='@pr'?pr:a==='@log'?true:!POL.some(p=>p.area===a));return [name,ok]});return {fw,res,ok:res.filter(r=>r[1]).length}});
+ $('main').innerHTML=`<div class="page">${pageHead('Checks','Every design is checked against security, cost and compliance rules before it can ship. Fix findings in one click, or tune the rules to fit your company.',`<button class="btn"${POL.length?'':' disabled'} data-act="fixall">Fix all</button>`)}
+ <div class="grid g4" style="margin-bottom:14px"><div class="card kpi"><div class="l">Security score</div><div class="v" style="color:${scoreCol(score())}">${score()}/100</div><div class="s">${POL.length} open findings</div></div>${['high','med','low'].map(s=>`<div class="card kpi"><div class="l">${s==='med'?'Medium':s[0].toUpperCase()+s.slice(1)} severity</div><div class="v">${sevCount(s)}</div><div class="s">${s==='high'?'Blocks merging':s==='med'?'Should be fixed soon':'Good practice'}</div></div>`).join('')}</div>
+ <div class="card" style="margin-bottom:14px"><div class="hd"><div><h2>Findings</h2><small>${S.env} environment on ${CL[S.cloud].label}.</small></div><div class="chips">${['all','high','med','low'].map(s=>`<button class="chip" data-sev="${s}" aria-pressed="${f===s}">${s==='all'?'All':s==='med'?'Medium':s[0].toUpperCase()+s.slice(1)}</button>`).join('')}</div></div><div class="bd scrollx">${L.length?`<table class="tbl"><thead><tr><th>Severity</th><th>Area</th><th>Finding</th><th class="r"></th></tr></thead><tbody>${L.map(p=>`<tr><td><span class="pill ${p.sev==='high'?'h':p.sev==='med'?'m':''}">${p.sev==='med'?'medium':p.sev}</span></td><td>${esc(p.area)}</td><td>${esc(p.text)}</td><td class="r"><button class="btn sm" data-act="fixpol:${POL.indexOf(p)}">${esc(p.fl)}</button></td></tr>`).join('')}</tbody></table>`:'<div class="empty">No findings in this view.</div>'}</div></div>
+ <div class="card" style="margin-bottom:14px"><div class="hd"><div><h2>Compliance readiness</h2><small>Sample mapping of Bunyaad checks to control areas. Useful evidence for an audit, not a certification.</small></div></div><div class="bd"><div class="grid g3">${fwRes.map(({fw,res,ok})=>`<div class="fw card" style="padding:14px;box-shadow:none"><div class="top2"><b>${fw.name}</b><span class="pill ${ok===res.length?'g':'m'}">${ok}/${res.length}</span></div><div class="meter"><i style="width:${ok/res.length*100}%;background:${ok===res.length?'var(--ok)':'var(--acc)'}"></i></div>${res.map(([n,o])=>`<div class="fwc"><span>${n}</span><span style="color:${o?'var(--ok)':'var(--crit)'}">${o?'Passing':'Gaps'}</span></div>`).join('')}</div>`).join('')}</div></div></div>
+ <div class="grid g2"><div class="card"><div class="hd"><div><h2>Rules</h2><small>Turn built-in checks on or off.</small></div></div><div class="bd">${RULES.map(([k,d])=>`<div class="rowx"><p>${k}<small>${d}</small></p><input type="checkbox" class="switch" data-rule="${k}"${S.rules[k]?' checked':''}${can('settings')?'':' disabled'}></div>`).join('')}</div></div>
+ <div class="card"><div class="hd"><div><h2>Company policies</h2><small>Your own guardrails. Admins only.</small></div></div><div class="bd">
+  <div class="field"><label for="geo">Data residency</label><select class="inp" id="geo"${can('settings')?'':' disabled'}>${Object.entries(GEO).map(([k,v])=>`<option value="${k}"${S.proj.geo===k?' selected':''}>${v}</option>`).join('')}</select><small>Current region: ${S.region[S.cloud]} (${REG[S.cloud].find(r=>r[0]===S.region[S.cloud])?.[1]})</small></div>
+  <div class="field"><label for="maxc">Maximum cost per resource (USD / month)</label><input class="inp" id="maxc" inputmode="numeric" value="${S.proj.maxcost}"${can('settings')?'':' disabled'}><small>0 means no limit.</small></div>
+  <div class="field"><label for="appr">Approvals required for prod</label><select class="inp" id="appr"${can('settings')?'':' disabled'}>${[0,1,2].map(v=>`<option${S.proj.approvals===v?' selected':''}>${v}</option>`).join('')}</select></div>
+  <div class="rowx"><p>Block merging on high-severity findings<small>Stops risky code from reaching production.</small></p><input type="checkbox" class="switch" id="blk"${S.proj.block?' checked':''}${can('settings')?'':' disabled'}></div></div></div></div></div>`}
+// ---------- cost ----------
+function pCost(){const t=total(S.env),B=S.proj.budget;const data=dailySeries();const actual=data.reduce((s,d)=>s+d.v,0);const est=deployedTotal()||total('prod');const sv=savingsList();const svT=sv.reduce((s,x)=>s+x.save,0);const U=usageCost(S.env);const rows=S.nodes.map(n=>[n,price(n)]).filter(r=>r[1]>0).sort((a,b)=>b[1]-a[1]);const envs=['dev','staging','prod'].map(e=>[e,total(e)]);const mx=Math.max(1,...envs.map(x=>x[1]));const cf=CL[S.cloud];const PS=priceStatus();
+ $('main').innerHTML=`<div class="page">${pageHead('Cost','Know the price before you deploy, compare it with the real bill after, and act on savings. Estimates use cloud price lists plus your usage assumptions.','')}
+ <div class="grid g4" style="margin-bottom:14px"><div class="card kpi"><div class="l">Estimate · ${S.env}</div><div class="v">${money(t)}</div><div class="s">per month${B?` · <span class="${t>B?'up':''}">budget ${money(B)}${t>B?' · over':''}</span>`:''}</div></div>${CLOUD.on?`<div class="card kpi"><div class="l">Yearly · ${S.env}</div><div class="v">${money(t*12)}</div><div class="s">at today's list prices</div></div><div class="card kpi"><div class="l">Paid resources</div><div class="v">${rows.length}</div><div class="s">of ${S.nodes.length} on the board</div></div>`:`<div class="card kpi"><div class="l">Actual · last 30 days</div><div class="v">${money(actual)}</div><div class="s">From billing export (sample)</div></div><div class="card kpi"><div class="l">Estimate accuracy</div><div class="v ${actual>est?'up':'dn'}">${actual>=est?'+':''}${Math.round((actual-est)/est*100)}%</div><div class="s">Actual vs deployed estimate ${money(est)}</div></div>`}<div class="card kpi"><div class="l">Savings found</div><div class="v dn">${money(svT)}</div><div class="s">per month · ${sv.length} suggestions</div></div></div>
+ <div class="grid g21${CLOUD.on?' nodemo':''}" style="margin-bottom:14px"><div class="card"><div class="hd"><div><h2>Daily spend vs estimate</h2><small>Hover a bar for the day. Orange bars are spikes over 125% of the estimate.</small></div></div><div class="bd"><div class="fig" id="cfig"><svg></svg><div class="tip"></div></div><div class="legend"><span><i class="sq" style="--c:var(--acc)"></i>Daily actual</span><span><i class="sq" style="--c:var(--warn)"></i>Spike</span><span><i class="dash" style="--c:var(--ink)"></i>Estimate per day</span>${B?`<span><i class="dash" style="--c:var(--crit)"></i>Budget per day</span>`:''}</div></div></div>
+ <div class="card"><div class="hd"><div><h2>Savings</h2><small>From usage metrics and billing (sample findings).</small></div></div><div class="bd"><div class="list">${sv.map(s=>`<div class="li"><span class="ic g">${ico('cost',UI)}</span><p>${esc(s.title)}<small>${esc(s.why)} · <b style="color:var(--ok)">save ${money(s.save)}/mo</b></small></p><button class="btn sm" data-save="${s.id}">${s.act}</button></div>`).join('')||'<div class="empty">No savings left to act on.</div>'}</div></div></div></div>
+ <div class="grid g3" style="margin-bottom:14px"><div class="card"><div class="hd"><div><h2>By environment</h2><small>Dev ${S.proj.rightsize?'is right-sized automatically':'uses prod sizes'}.</small></div></div><div class="bd">${envs.map(([e,v])=>`<div class="hbar"><span>${e}</span><span class="tr"><i style="width:${v/mx*100}%;background:var(--acc);opacity:${e===S.env?1:.5}"></i></span><b>${money(v)}</b></div>`).join('')}<div class="rowx" style="margin-top:8px"><p>Right-size dev automatically<small>Smallest size of each service in dev.</small></p><input type="checkbox" class="switch" id="rs"${S.proj.rightsize?' checked':''}></div><div class="field" style="margin-top:8px"><label for="bud">Monthly budget per environment (USD)</label><input class="inp" id="bud" inputmode="numeric" value="${B}"${can('settings')?'':' disabled'}></div></div></div>
+ <div class="card"><div class="hd"><div><h2>Usage assumptions</h2><small>Pay-per-use services need these. Prod values; staging uses 30%, dev 15%.</small></div></div><div class="bd">${[['egress','Data transfer out (GB / month)'],['stor','Object storage (GB)'],['req','Function requests (millions / month)'],['logs','Log ingestion (GB / month)']].map(([k,l])=>`<div class="field"><label for="u-${k}">${l}</label><input class="inp" id="u-${k}" data-usage="${k}" inputmode="decimal" value="${S.usage[k]}"></div>`).join('')}</div></div>
+ <div class="card"><div class="hd"><div><h2>Where prices come from</h2><small>How a real deployment gets accurate numbers.</small></div></div><div class="bd"><div class="rowx" id="psrc"><p>List prices<small>${PS.text}</small></p><span class="pill ${PS.tone}">${PS.pill}</span></div><div class="rowx"><p>Usage-based costs<small>Your assumptions × unit rates (e.g. ${money(cf.rate.egress)}/GB transfer).</small></p></div><div class="rowx"><p>Actual spend<small>${cf.bill}, joined by the cost_center and project tags.</small></p><span class="pill">sample</span></div><div class="rowx"><p>Open-source option<small>Infracost reads Terraform code and prices it via its own price API.</small></p></div></div></div></div>
+ <div class="card"><div class="hd"><div><h2>Line items · ${S.env}</h2><small>USD per month. <span class="pill ${PS.tone}">${PS.pill}</span> ${LIVE?'':'Bundled list prices.'}</small></div><b>${money(t)}</b></div><div class="bd scrollx"><table class="tbl"><thead><tr><th>Resource</th><th>Service</th><th>Size</th><th class="r">Monthly</th></tr></thead><tbody>${rows.map(([n,p])=>`<tr><td>${esc(n.name)}</td><td>${esc(E(n).label)}</td><td class="mono" style="font-size:13px">${sizing(n)?esc(envVal(n,sizing(n),S.env)):'·'}${n.v.multi_az&&S.env!=='dev'?' · multi-AZ':''}</td><td class="r">${money(p)} <span class="pill ${priceSrc(n)==='live'?'g':''}" title="${priceSrc(n)==='live'?'From the official price list':'Bundled list price'}">${priceSrc(n)}</span></td></tr>`).join('')}${U.map(([a,b,c])=>`<tr><td>${a}</td><td class="muted">Usage-based</td><td>${b}</td><td class="r">${money(c)}</td></tr>`).join('')}<tr><td class="muted" colspan="3">${S.nodes.length-rows.length} resources with no fixed monthly cost</td><td class="r">$0.00</td></tr></tbody></table></div></div></div>`;
+ costChart($('cfig'),data,est/30,B?B/30:0)}
+// ---------- drift & import ----------
+const SAMPLE_HCL={aws:`resource "aws_s3_bucket" "invoices" {\n  bucket = "acme-invoices"\n}\n\nresource "aws_sqs_queue" "emails" {\n  name                       = "emails"\n  visibility_timeout_seconds = 60\n}\n\nresource "aws_dynamodb_table" "sessions" {\n  name         = "sessions"\n  billing_mode = "PAY_PER_REQUEST"\n  hash_key     = "id"\n}`,azure:`resource "azurerm_storage_account" "invoices" {\n  name = "acmeinvoices"\n}\n\nresource "azurerm_servicebus_namespace" "emails" {\n  name = "emails"\n  sku  = "Standard"\n}`,gcp:`resource "google_storage_bucket" "invoices" {\n  name     = "acme-invoices"\n  location = "US"\n}\n\nresource "google_pubsub_topic" "emails" {\n  name = "emails"\n}`,oci:`resource "oci_objectstorage_bucket" "invoices" {\n  name = "invoices"\n}\n\nresource "oci_queue_queue" "emails" {\n  display_name = "emails"\n}`,do:`resource "digitalocean_spaces_bucket" "invoices" {\n  name = "acme-invoices"\n}\n\nresource "digitalocean_droplet" "worker" {\n  name = "worker"\n  size = "s-1vcpu-2gb"\n}`};
+function doScan(){const drift=[];const vm=S.nodes.find(n=>['vm','k8s','db-pg'].includes(E(n).eq)&&sizing(n));if(vm){const a=sizing(vm);const i=a.o.findIndex(o=>o.v===vm.v[a.p]);const live=a.o[Math.min(a.o.length-1,i+1)].v;if(live!==vm.v[a.p])drift.push({id:vm.id,p:a.p,code:vm.v[a.p],live,why:'Resized in the console during an incident; never written back to code.'})}
+ const fw=S.nodes.find(n=>E(n).eq==='fw');if(fw){const a=E(fw).attrs.find(a=>a.t==='c'||a.t==='k');if(a&&fw.v[a.p]!=='0.0.0.0/0')drift.push({id:fw.id,p:a.p,code:fw.v[a.p],live:'0.0.0.0/0',why:'Opened to the internet by hand for debugging. High risk.'})}
+ const db=S.nodes.find(n=>E(n).attrs.some(a=>a.t==='x'&&n.v[a.p]));if(db){const a=E(db).attrs.find(a=>a.t==='x'&&db.v[a.p]);drift.push({id:db.id,p:a.p,code:true,live:false,why:'Security setting switched off outside of code.'})}
+ S.scan={when:now(),unmanaged:[['bucket','legacy-backups'],['vm','old-jumpbox'],['fw','temp-debug-ssh',{cidr:'0.0.0.0/0'}]].filter(([eq])=>CAT[S.cloud].some(x=>x.eq===eq)).map(([eq,name,p])=>({eq,name,p})),drift};log(`Scanned ${CL[S.cloud].label}: ${S.scan.unmanaged.length} unmanaged, ${drift.length} drifted`,'Drift scanner');render();toast(`Scan complete: ${S.scan.unmanaged.length} unmanaged resources, ${drift.length} drifted settings`)}
+function pDriftCore(){const sc=S.scan;const um=sc?sc.unmanaged.filter(u=>!u.done):[],dr=sc?sc.drift.filter(d=>!d.done&&byId(d.id)):[];
+ $('main').innerHTML=`<div class="page">${pageHead('Drift & import','Find changes made by hand in the cloud console, bring unmanaged resources under code, and import Terraform you already have.',`<button class="btn pri" id="scan">${ico('scan',UI)} ${sc?'Scan again':'Scan account'}</button>`)}
+ ${sc?`<div class="banner warn">${ico('warn',UI)}<span>Sample scan of the ${CL[S.cloud].label} account at ${sc.when}. In production this uses a read-only role and runs every hour.</span></div>`:''}
+ <div class="grid g2" style="margin-bottom:14px"><div class="card"><div class="hd"><div><h2>Drifted settings</h2><small>Live values that no longer match the code.</small></div><span class="pill ${dr.length?'h':''}">${sc?dr.length:'—'}</span></div><div class="bd"><div class="list">${!sc?'<div class="empty">Run a scan to compare the live account with your code.</div>':dr.map(d=>{const n=byId(d.id);return `<div class="li" style="grid-template-columns:auto minmax(0,1fr)"><span class="ic h">${ico('drift',UI)}</span><div><p><b>${esc(n.name)}</b> · ${esc(plab(d.p))}</p><small class="muted">Code <span class="mono">${esc(show(d.code))}</span> · Live <span class="mono">${esc(show(d.live))}</span></small><small class="muted" style="display:block">${esc(d.why)}</small><div style="display:flex;gap:6px;margin-top:8px;flex-wrap:wrap"><button class="btn sm" data-drift="${sc.drift.indexOf(d)}" data-how="keep">Restore code value</button><button class="btn sm" data-drift="${sc.drift.indexOf(d)}" data-how="adopt">Accept live value</button></div></div></div>`}).join('')||'<div class="empty">No drift. Live matches code.</div>'}</div></div></div>
+ <div class="card"><div class="hd"><div><h2>Unmanaged resources</h2><small>Created in the console. Not in any code, so no review, tags or policies.</small></div>${um.length>1?'<button class="btn sm" id="codifyall">Codify all</button>':''}</div><div class="bd"><div class="list">${!sc?'<div class="empty">Run a scan to find resources created by hand.</div>':um.map(u=>{const e=CAT[S.cloud].find(x=>x.eq===u.eq);return `<div class="li"><span class="tile" style="--cc:var(--c-${e.cat});width:32px;height:32px">${ico(e.cat)}</span><p>${esc(u.name)}<small>${esc(e.label)}</small></p><button class="btn sm" data-codify="${sc.unmanaged.indexOf(u)}">Codify</button></div>`}).join('')||'<div class="empty">Everything is managed as code.</div>'}</div></div></div></div>
+ <div class="card"><div class="hd"><div><h2>Import existing Terraform</h2><small>Paste .tf code. Bunyaad reads every resource block and draws it on the board so you can keep working visually.</small></div></div><div class="bd"><textarea class="inp" id="hcl" spellcheck="false" aria-label="Terraform code">${esc(SAMPLE_HCL[S.cloud])}</textarea><div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap"><button class="btn pri" id="imp">Import to board</button><span class="note" style="margin:0;align-self:center">Supports all ${Object.values(CAT).reduce((s,x)=>s+x.length,0)} catalog resource types across 5 clouds.</span></div></div></div></div>`}
+function importHCL(src,opt={}){if(!guard('edit'))return;src=String(src).replace(/\r\n?/g,'\n');const mods=[...src.matchAll(/^\s*module\s+"([\w-]+)"/gm)].map(m=>m[1]);const re=/resource\s+"([\w-]+)"\s+"([\w-]+)"\s*\{([\s\S]*?)\n\}/g;let m,found=[],unknown=[];while((m=re.exec(src)))found.push([m[1],m[2],m[3]]);if(!found.length){toast('No resource blocks found. Paste code like: resource "aws_s3_bucket" "logs" { … }');return}
+ const clouds=new Set(found.map(f=>TYPE2CLOUD[f[0]]).filter(Boolean));if(clouds.size>1){toast('That code mixes clouds. Import one provider at a time.');return}const tc=[...clouds][0];snap();if(tc&&tc!==S.cloud){S.cloud=tc;S.nodes=[];S.scan=null}
+ let n0=S.nodes.length;for(const [type,name,body] of found){if(!IDX[S.cloud][type]){unknown.push(type);continue}const v={};for(const line of body.split('\n')){const mm=line.match(/^\s*(\w+)\s*=\s*"([^"]*)"\s*$/)||line.match(/^\s*(\w+)\s*=\s*(true|false|\d+)\s*$/);if(mm){const a=IDX[S.cloud][type].attrs.find(a=>a.p===mm[1]);if(a)v[a.p]='bpx'.includes(a.t)?mm[2]==='true':mm[2]}}const nn=addNode(type,{name:name.replace(/_/g,'-'),v});nn._src=[type,name,body]}
+ const made=S.nodes.slice(n0).filter(x=>x._src);for(const nn of made){const [type,,body]=nn._src;for(const line of body.split('\n')){const mm=line.match(/^\s*([\w]+)\s*=\s*\[?\s*([a-z0-9_]+)\.([\w-]+)\.[\w\[\]\.]+\s*\]?\s*$/);if(!mm)continue;const at=A_(nn,mm[1]);if(!at||!'rqRT'.includes(at.t))continue;const tgt=made.find(x=>tf(x._src[0])===mm[2]&&x._src[1]===mm[3]);if(tgt&&tf(tgt.type)===tf(at.o.type))setRef(nn,at,tgt,true)}}for(const nn of made)delete nn._src;prune();
+ const made2=S.nodes.length-n0;placeNew();if(made2>=4)autoLayout();log(`Imported ${made2} resources from ${opt.source?esc(opt.source):'Terraform code'}`);S.page='design';render();
+ const uq=[...new Set(unknown)],sk=opt.skipped||[];
+ if(!opt.source&&!uq.length&&!mods.length){toast(`Imported ${found.length-unknown.length} resources`);return}
+ openDlg('Import finished',`<div class="mb"><p style="margin:0 0 10px"><b>${found.length-unknown.length}</b> resource${found.length-unknown.length===1?'':'s'} drawn from ${opt.source?`<span class="mono">${esc(opt.source)}</span>`:'your code'}. Press <b>Tidy</b> any time to regroup them.</p>${uq.length?`<p style="margin:0 0 6px">Not drawn: ${unknown.length} resource${unknown.length===1?'':'s'} of ${uq.length} type${uq.length===1?'':'s'} Bunyaad does not support yet:</p><p class="mono muted" style="margin:0 0 10px;font-size:12px">${uq.map(esc).join(', ')}</p>`:''}${mods.length?`<p style="margin:0 0 6px">Not expanded yet: ${mods.length} module call${mods.length===1?'':'s'}:</p><p class="mono muted" style="margin:0 0 10px;font-size:12px">${mods.map(esc).join(', ')}</p>`:''}${sk.length?`<p style="margin:0 0 6px">Files skipped:</p><p class="mono muted" style="margin:0;font-size:12px">${sk.map(f=>esc(f.path)+' ('+esc(f.reason)+')').join(', ')}</p>`:''}</div><div class="mf"><button class="btn pri" data-close>Done</button></div>`)}
+// ---------- modules ----------
+function pModules(){$('main').innerHTML=`<div class="page">${pageHead('Modules','Package proven designs once and reuse them across projects and clouds, with versions, so teams stop rebuilding the same thing.',`<button class="btn pri" id="savemod"${S.nodes.length?'':' disabled'}>Save current design as module</button>`)}
+ <div class="card" style="margin-bottom:14px"><div class="hd"><div><h2>Team registry</h2><small>Private modules for acme. Insert one into the designer in a click.</small></div></div><div class="bd scrollx"><table class="tbl"><thead><tr><th>Module</th><th>Version</th><th>Contains</th><th>Used in</th><th>Updated</th><th class="r"></th></tr></thead><tbody>${S.modules.map((m,i)=>`<tr><td><b>${esc(m.name)}</b><div class="muted" style="font-size:13px">${esc(m.desc)}</div></td><td><span class="pill">v${esc(m.ver)}</span></td><td>${m.items.length} resources</td><td>${m.uses} projects</td><td>${esc(m.by)} · ${esc(m.when)}</td><td class="r"><button class="btn sm" data-mod="${i}">Insert</button> <button class="btn sm ghost" data-bump="${i}">New version</button></td></tr>`).join('')}</tbody></table></div></div>
+ <div class="card"><div class="hd"><div><h2>Provider versions</h2><small>Pinned versions keep deploys repeatable. Bunyaad watches for new releases and deprecated arguments.</small></div></div><div class="bd scrollx"><table class="tbl"><thead><tr><th>Provider</th><th>Pinned</th><th>Status</th><th>Notes</th></tr></thead><tbody>${Object.entries(CL).map(([k,c])=>`<tr><td>${c.label} <span class="muted mono" style="font-size:12px">${c.src}</span></td><td class="mono">${c.ver}</td><td><span class="pill ${k===S.cloud?'a':''}">${k===S.cloud?'In use':'Available'}</span></td><td class="muted">Release check runs nightly (sample)</td></tr>`).join('')}</tbody></table><p class="note">Engine: ${S.engine==='opentofu'?'OpenTofu ≥ 1.8 (open source, state encryption)':'Terraform ≥ 1.10 (Business Source License)'} · change in Settings.</p></div></div></div>`}
+// ---------- catalog ----------
+function pCatalog(){const c=S.catCloud||S.cloud;const L=CAT[c];const svc=L.filter(e=>!e.join),jn=L.filter(e=>e.join);const lab=t=>IDX[c][t]?.label||tf(t);
+ const direct=svc.reduce((s,e)=>s+e.attrs.filter(a=>'rqRT'.includes(a.t)).length,0);const checks=(ARCH[c]||[]).length+(ARCHF[c]||[]).length;
+ const outTo=e=>{const m=new Map();for(const a of e.attrs)if('rqRT'.includes(a.t)){const k=lab(a.o.type);if(!m.has(k))m.set(k,[]);m.get(k).push(a.p+(a.req?'':' (optional)'))}return [...m].map(([k,v])=>`<span class="pill" title="${esc(v.join(', '))}">${esc(k)}</span>`).join(' ')};
+ const via=e=>jn.filter(j=>j.join.some(p=>tf(j.attrs.find(a=>a.p===p).o.type)===tf(e.type))).map(j=>{const other=j.join.map(p=>j.attrs.find(a=>a.p===p).o.type).find(t=>tf(t)!==tf(e.type))||e.type;return `<span class="pill a" title="${esc(tf(j.type))}">${esc(j.label)} · ${esc(lab(other))}</span>`}).join(' ');
+ $('main').innerHTML=`<div class="page">${pageHead('Service catalog','Every service Bunyaad can design, what each one connects to, and the connection resources it writes for you. Relationships are stored as data, so adding a service or a new kind of link is one line.','')}
+ <div class="chips" style="margin-bottom:14px">${Object.entries(CL).map(([k,v])=>`<button class="chip" data-catc="${k}" aria-pressed="${k===c}">${v.label}</button>`).join('')}</div>
+ <div class="grid g4" style="margin-bottom:14px"><div class="card kpi"><div class="l">Services</div><div class="v">${svc.length}</div><div class="s">on ${CL[c].label}</div></div><div class="card kpi"><div class="l">Direct references</div><div class="v">${direct}</div><div class="s">fields that point at another service</div></div><div class="card kpi"><div class="l">Connection types</div><div class="v">${jn.length}</div><div class="s">created when you connect two services</div></div><div class="card kpi"><div class="l">Architecture checks</div><div class="v">${checks}</div><div class="s">find missing or broken wiring</div></div></div>
+ <div class="card" style="margin-bottom:14px"><div class="hd"><div><h2>Connection types</h2><small>Drag one service onto another, or use "Connect to" in its settings, and Bunyaad writes these resources.</small></div></div><div class="bd scrollx"><table class="tbl"><thead><tr><th>Connection</th><th>Between</th><th>Terraform resource</th></tr></thead><tbody>${jn.map(e=>{const a1=e.attrs.find(a=>a.p===e.join[0]),a2=e.attrs.find(a=>a.p===e.join[1]);return `<tr><td>${esc(e.label)}</td><td>${esc(lab(a1.o.type))} ↔ ${esc(lab(a2.o.type))}</td><td class="mono" style="font-size:13px">${esc(tf(e.type))}</td></tr>`}).join('')}</tbody></table></div></div>
+ ${CORDER.map(k=>{const R=svc.filter(e=>e.cat===k);if(!R.length)return '';return `<div class="card" style="margin-bottom:14px"><div class="hd"><div><h2>${CATS[k][0]}</h2><small>${R.length} services</small></div></div><div class="bd scrollx"><table class="tbl"><thead><tr><th style="width:26%">Service</th><th>Points to</th><th>Linked through</th></tr></thead><tbody>${R.map(e=>`<tr><td>${esc(e.label)}<div class="mono muted" style="font-size:12px">${esc(e.type)}</div></td><td>${outTo(e)||'<span class="muted">·</span>'}</td><td>${via(e)||'<span class="muted">·</span>'}</td></tr>`).join('')}</tbody></table></div></div>`}).join('')}</div>`}
+// ---------- activity ----------
+function pActivityCore(){$('main').innerHTML=`<div class="page">${pageHead('Activity','A complete audit trail: who changed what, and when. Useful for reviews, incidents and compliance audits.','')}<div class="card"><div class="bd scrollx"><table class="tbl"><thead><tr><th>Who</th><th>What</th><th class="r">When</th></tr></thead><tbody>${S.activity.map(a=>{const m=TEAM.find(x=>x.name===a.who);return `<tr><td style="white-space:nowrap"><span style="display:inline-flex;gap:8px;align-items:center"><span class="av" style="--avc:${m?m.c:'#66686e'};width:24px;height:24px;font-size:11px">${m?m.init:'⟳'}</span>${esc(a.who)}</span></td><td>${esc(a.what)}</td><td class="r muted">${esc(a.t)}</td></tr>`}).join('')}</tbody></table></div></div></div>`}
+// ---------- settings ----------
+function pSettingsCore(){const P=S.proj,ad=can('settings')?'':' disabled';
+ $('main').innerHTML=`<div class="page">${pageHead('Settings','Project details, team access, integrations and where your infrastructure runs.',can('settings')?'':'<span class="pill m">Read-only: admins change settings</span>')}
+ <div class="grid g2"><div class="card"><div class="hd"><h2>Project</h2></div><div class="bd"><div class="field"><label for="s-name">Project name</label><input class="inp" id="s-name" value="${esc(P.name)}"${ad}></div><div class="field"><label for="s-owner">Owner tag</label><input class="inp" id="s-owner" value="${esc(P.owner)}"${ad}><small>Added to every resource as a tag, so spend can be traced to a team.</small></div><div class="field"><label for="s-cc">Cost center tag</label><input class="inp" id="s-cc" value="${esc(P.cc)}"${ad}></div><div class="field"><label for="s-reg">Region on ${CL[S.cloud].label}</label><select class="inp" id="s-reg"${ad}>${REG[S.cloud].map(r=>`<option value="${r[0]}"${S.region[S.cloud]===r[0]?' selected':''}>${r[1]} · ${r[0]}</option>`).join('')}</select></div><div class="field"><label>Engine</label><div class="seg" id="eng">${['opentofu','terraform'].map(k=>`<button data-eng="${k}" aria-pressed="${S.engine===k}"${ad}>${k==='opentofu'?'OpenTofu':'Terraform'}</button>`).join('')}</div><small>${S.engine==='opentofu'?'Open source (MPL 2.0). Adds client-side state encryption, so secrets in state stay protected in any backend.':'Terraform 1.6 and later is under the Business Source License. State encryption depends on your backend.'}</small></div></div></div>
+ <div><div class="card" style="margin-bottom:14px"><div class="hd"><div><h2>Team &amp; roles</h2><small>Admins approve prod and change settings. Developers design and open changes. Viewers read only.</small></div></div><div class="bd">${TEAM.map(m=>`<div class="rowx"><span style="display:flex;gap:10px;align-items:center"><span class="av" style="--avc:${m.c}">${m.init}</span><p>${m.name}<small>${m.id==='you'?'Switch your role from the top bar to try each one':m.name.split(' ')[0].toLowerCase()+'@acme.dev'}</small></p></span><span class="pill ${m.id==='you'?'a':''}">${m.id==='you'?S.role:m.role}</span></div>`).join('')}</div></div>
+ <div class="card"><div class="hd"><div><h2>Integrations</h2><small>Connections are simulated in this demo.</small></div></div><div class="bd">${[['github','GitHub','Open pull requests in acme/infra and run plans in Actions'],['gitlab','GitLab','Merge requests and CI pipelines'],['slack','Slack','Post approvals, drift and budget alerts to #infra'],['jira','Jira','Link change requests to tickets']].map(([k,l,d])=>`<div class="rowx"><p>${l}<small>${d}</small></p><input type="checkbox" class="switch" data-integ="${k}"${S.integ[k]?' checked':''}${ad}></div>`).join('')}</div></div></div></div></div>`}
+// ---------- dialogs ----------
+function openDlg(t,html){$('dlgt').textContent=t;$('dlgb').innerHTML=html;$('dlg').hidden=false;setTimeout(()=>{const i=$('dlgb').querySelector('input');if(i)i.focus()},30)}
+const closeDlg=()=>{$('dlg').hidden=true};
+// ---------- events ----------
+document.addEventListener('click',e=>{const t=e.target;
+ const go=t.closest('[data-go]');if(go&&!t.closest('[data-act]')){S.page=go.dataset.go;if(go.dataset.impact)S.impact=true;S.sel=S.page==='design'?S.sel:S.sel;render();$('main').scrollTop=0;return}
+ const pg=t.closest('[data-page]');if(pg){S.page=pg.dataset.page;render();$('main').scrollTop=0;return}
+ const env=t.closest('[data-env]');if(env){S.env=env.dataset.env;render();return}
+ const cl=t.closest('[data-c]');if(cl){convert(cl.dataset.c);return}
+ if(t.closest('[data-close]')||t.id==='dlg'){closeDlg();return}
+ const op=t.closest('[data-opt]');if(op){const o=PEND[+op.dataset.opt];closeDlg();if(o)doConnect(o);return}
+ const jl=t.closest('[data-jid]');if(jl){S.sel=+jl.dataset.jid;S.itab='set';renderBoard();renderInsp();return}
+ const jp=t.closest('[data-jump]');if(jp){S.sel=+jp.dataset.jump;S.itab='set';if(S.page!=='design'){S.page='design';render()}else{renderBoard();renderInsp()}return}
+ const uj=t.closest('[data-unj]');if(uj){if(!guard('edit'))return;snap();const j=byId(+uj.dataset.unj);S.nodes=S.nodes.filter(x=>x!==j);log(`Removed connection ${j.name}`);refresh();renderInsp();toast('Connection removed');return}
+ const cc=t.closest('[data-catc]');if(cc){S.catCloud=cc.dataset.catc;render();return}
+ const act=t.closest('[data-act]');if(act){const a=act.dataset.act;if(a.startsWith('go:')){S.page=a.slice(3);render();return}if(!guard('edit'))return;if(a.startsWith('fixpol:')){const p=POL[+a.slice(7)];if(p){snap();p.fix();log(`Fixed: ${p.text}`);render()}return}if(a==='fixall'){snap();const n=POL.filter(fixable).length;for(const p of POL.filter(fixable))p.fix();log(`Applied ${n} suggested fixes`);render();toast(`Applied ${n} fixes`)}return}
+ // design page
+ const lt=t.closest('[data-lt]');if(lt){S.ltab=lt.dataset.lt;renderLeft();return}
+ const svc=t.closest('.svc');if(svc){addFromUI(svc.dataset.type);return}
+ const tp=t.closest('[data-t]');if(tp){loadTpl(tp.dataset.t);return}
+ const md=t.closest('[data-mod]');if(md){if(!guard('edit'))return;const m=S.modules[+md.dataset.mod];snap();const {skip}=build(m.items);placeNew();log(`Inserted module ${m.name} v${m.ver}`);S.page='design';render();toast(`Inserted ${m.name} v${m.ver}`+(skip.length?`; no equivalent for ${skip.join(', ')}`:''));return}
+ const bp=t.closest('[data-bump]');if(bp){if(!guard('edit'))return;const m=S.modules[+bp.dataset.bump];const v=m.ver.split('.').map(Number);v[1]++;v[2]=0;m.ver=v.join('.');m.when='just now';m.by='You';log(`Published ${m.name} v${m.ver}`);render();toast(`Published ${m.name} v${m.ver}`);return}
+ if(t.closest('#savemod')){if(!guard('edit'))return;openDlg('Save as module',`<div class="mb"><div class="field"><label for="mname">Module name</label><input class="inp" id="mname" value="${esc(S.proj.name)}-stack"></div><div class="field"><label for="mdesc">Description</label><input class="inp" id="mdesc" value="${S.nodes.length} resources from ${esc(S.proj.name)}"></div><p class="explain">Saved as v1.0.0 in the team registry. It works on any cloud: services are matched to each provider's equivalent.</p></div><div class="mf"><button class="btn" data-close>Cancel</button><button class="btn pri" id="mgo">Save module</button></div>`);return}
+ if(t.id==='mgo'){const name=($('mname').value||'module').replace(/[^\w-]/g,'-');S.modules.unshift({name,ver:'1.0.0',desc:$('mdesc').value,items:S.nodes.filter(n=>!INFRA.includes(E(n).eq)).map(n=>[E(n).eq,n.name]),by:'You',when:'just now',uses:1});log(`Saved module ${name} v1.0.0`);closeDlg();render();toast(`Module ${name} v1.0.0 saved`);return}
+ if(t.closest('#gen')){generate();return}
+ if(t.closest('#dkeep')){endDraft(true);return}if(t.closest('#ddiscard')){endDraft(false);return}
+ if(t.closest('#zi')){S.z=Math.min(1.6,+(S.z+.1).toFixed(2));boardSize();return}if(t.closest('#zo')){S.z=Math.max(.4,+(S.z-.1).toFixed(2));boardSize();return}if(t.closest('#fit')){fit();return}
+ if(t.closest('#lay')){snap();autoLayout();renderBoard();fit();return}if(t.closest('#impact')){S.impact=!S.impact;t.closest('#impact').setAttribute('aria-pressed',S.impact);renderBoard();return}if(t.closest('#links')){S.links=S.links==='all'?'key':'all';t.closest('#links').setAttribute('aria-pressed',S.links==='all');drawEdges();return}
+ if(t.closest('#undo')){const s=S.hist.pop();if(!s){toast('Nothing to undo');return}restore(s);render();return}
+ if(t.closest('#clear')){if(!guard('edit'))return;snap();S.nodes=[];S.ghost=null;S.sel=null;log('Cleared the board');render();return}
+ const f=t.closest('[data-f]');if(f){S.file=f.dataset.f;S.drawer=true;renderDrawer();setTimeout(boardSize,0);return}
+ if(t.closest('#tdrawer')){S.drawer=!S.drawer;renderDrawer();setTimeout(boardSize,0);return}
+ if(t.closest('#copy')){copyText(files()[S.file],`${S.file} copied`);return}if(t.closest('#copyall')){copyText(Object.entries(files()).map(([k,v])=>`# ===== ${k} =====\n${v}`).join('\n\n'),'All files copied');return}
+ const it=t.closest('[data-it]');if(it){S.itab=it.dataset.it;renderInsp();return}
+ if(t.closest('#desel')){S.sel=null;renderBoard();renderInsp();return}
+ const ad=t.closest('[data-addt]');if(ad){if(!guard('edit'))return;const keep=S.sel;snap();added=0;const d=addNode(ad.dataset.addt);placeNew();S.sel=keep;refresh();renderInsp();if(d)toast(`${E(d).label} added`);return}
+ if(t.closest('#del')){delSel();return}
+ if(t.closest('#dup')){if(!guard('edit'))return;const n=byId(S.sel);snap();const c=JSON.parse(JSON.stringify(n));c.id=S.seq++;c.name=n.name+'-copy';c.y=n.y+RH;S.nodes.push(c);S.sel=c.id;log(`Duplicated ${n.name}`);refresh();renderInsp();return}
+ // changes
+ const pr=t.closest('[data-pr]');if(pr){const a=pr.dataset.pr;if(a==='new'){newPR();return}const o=S.prs.find(p=>p.status==='open');if(!o)return;
+  if(a==='approve'){o.appr.push('Sara Khan');log(`Approved change request #${o.id}`,'Sara Khan');render();toast('Sara Khan approved the change');return}
+  if(a==='close'){o.status='closed';o.when='just now';log(`Closed change request #${o.id}`);render();return}
+  if(a==='merge'){if(!guard('edit'))return;o.status='merged';o.when='just now';S.deployed=o.snap;S.draft=null;log(`Merged change request #${o.id} and deployed to ${o.env}`);render();toast(`#${o.id} merged. ${o.env} is now up to date.`);return}}
+ if(t.id==='prgo'){const D=planDiff();const checks=prChecks();const snapS=snapObj();S.prs.unshift({id:S.prSeq++,title:$('prt').value||'Infrastructure change',author:'You',mine:true,when:'just now',status:'open',env:S.env,add:D.add.length,upd:D.upd.length,del:D.del.length,cost:total('prod')-deployedTotal(),checks,appr:[],snap:snapS});S.draft=null;log(`Opened change request #${S.prSeq-1} "${S.prs[0].title}"`);closeDlg();render();toast(`Change request #${S.prSeq-1} created`+(S.integ.github?' and pull request opened':''));return}
+ // security
+ const sv=t.closest('[data-sev]');if(sv){S.sevf=sv.dataset.sev;render();return}
+ // cost
+ const sa=t.closest('[data-save]');if(sa){if(!guard('edit'))return;const s=savingsList().find(x=>x.id===sa.dataset.save);if(!s)return;if(s.fn){snap();s.fn()}S.savings[s.id]=true;log(`${s.fn?'Applied':'Scheduled'} saving: ${s.title}`);render();toast(`${s.fn?'Applied':'Scheduled'}: save ${money(s.save)}/mo`);return}
+ // drift
+ if(t.closest('#scan')){doScan();return}
+ const cz=t.closest('[data-codify]');if(cz){if(!guard('edit'))return;const u=S.scan.unmanaged[+cz.dataset.codify];snap();build([[u.eq,u.name,u.p]]);placeNew();u.done=true;log(`Codified ${u.name}`);render();toast(`${u.name} is now managed as code`);return}
+ if(t.closest('#codifyall')){if(!guard('edit'))return;snap();for(const u of S.scan.unmanaged.filter(u=>!u.done)){build([[u.eq,u.name,u.p]]);u.done=true}placeNew();log('Codified all unmanaged resources');render();toast('All unmanaged resources are now code');return}
+ const dr=t.closest('[data-drift]');if(dr){if(!guard('edit'))return;const x=S.scan.drift[+dr.dataset.drift];const n=byId(x.id);snap();if(dr.dataset.how==='adopt'){n.v[x.p]=x.live;toast('Live value written into code')}else toast('The next deploy restores the code value');x.done=true;log(`${dr.dataset.how==='adopt'?'Accepted live value':'Kept code value'} for ${n.name} ${plab(x.p)}`);render();return}
+ if(t.closest('#imp')){importHCL($('hcl').value);return}
+ // settings
+ const eg=t.closest('[data-eng]');if(eg){if(!guard('settings'))return;S.engine=eg.dataset.eng;log(`Switched engine to ${S.engine==='opentofu'?'OpenTofu':'Terraform'}`);render();return}
+});
+document.addEventListener('change',e=>{const t=e.target,P=S.proj;
+ if(t.id==='role'){S.role=t.value;log(`Switched role to ${S.role}`);render();toast(`You are now a ${S.role}`);return}
+ if(t.dataset.rule){S.rules[t.dataset.rule]=t.checked;log(`${t.checked?'Enabled':'Disabled'} rule "${t.dataset.rule}"`);render();return}
+ if(t.dataset.integ){S.integ[t.dataset.integ]=t.checked;log(`${t.checked?'Connected':'Disconnected'} ${t.dataset.integ}`);render();return}
+ if(t.dataset.usage){S.usage[t.dataset.usage]=Math.max(0,Number(t.value)||0);render();return}
+ if(t.id==='addconn'){if(t.value){const n=byId(S.sel),x=byId(+t.value);t.value='';connectNodes(n,x)}return}
+ const m={geo:()=>P.geo=t.value,maxc:()=>P.maxcost=Number(t.value.replace(/[^\d]/g,''))||0,appr:()=>P.approvals=Number(t.value),blk:()=>P.block=t.checked,rs:()=>P.rightsize=t.checked,bud:()=>P.budget=Number(t.value.replace(/[^\d]/g,''))||0,'s-name':()=>P.name=t.value.replace(/[^\w-]/g,'')||'project','s-owner':()=>P.owner=t.value,'s-cc':()=>P.cc=t.value,'s-reg':()=>S.region[S.cloud]=t.value};
+ if(m[t.id]){m[t.id]();log(`Updated setting ${t.id.replace('s-','')}`);render();return}
+ // inspector
+ if(t.dataset.rev){if(!guard('edit')){render();return}const n=byId(S.sel),src=byId(+t.dataset.rev);const a=E(src).attrs[+t.dataset.ri];snap();setRef(src,a,n,t.checked);log(`${t.checked?'Connected':'Disconnected'} ${src.name} ${t.checked?'to':'from'} ${n.name}`);refresh();renderInsp();return}
+ const n=byId(S.sel);if(!n||t.dataset.i==null||t.type==='text')return;if(!guard('edit'))return;const a=E(n).attrs[+t.dataset.i];snap();
+ if(t.dataset.mid){const cur=refList(n,a).map(x=>x.id);const id=+t.dataset.mid;n.v[a.p]=t.checked?[...new Set([...cur,id])]:cur.filter(x=>x!==id)}else if(t.type==='checkbox')n.v[a.p]=t.checked;else if(t.dataset.ref)n.v[a.p]=+t.value;else n.v[a.p]=t.value;refresh();renderInsp()});
+document.addEventListener('input',e=>{const t=e.target;if(t.id==='q'){renderCat(t.value.trim().toLowerCase());return}const n=byId(S.sel);if(!n||S.page!=='design')return;if(t.id==='nm'){const v=t.value.replace(/[^\w -]/g,'');if(v!==t.value)t.value=v;n.name=v||'resource';refresh();return}if(t.type==='text'&&t.dataset.i){const a=E(n).attrs[+t.dataset.i];n.v[a.p]=a.t==='v'?t.value.replace(/[^\w]/g,''):t.value;refresh()}});
+document.addEventListener('focusin',e=>{if(S.page==='design'&&e.target.closest('#insp')&&e.target.matches('input[type=text],#nm'))snap()});
+document.addEventListener('toggle',e=>{const d=e.target;if(d.dataset&&d.dataset.k&&!($('q')&&$('q').value))S.open[d.dataset.k]=d.open},true);
+document.addEventListener('dragstart',e=>{const b=e.target.closest&&e.target.closest('.svc');if(b)e.dataTransfer.setData('text/plain',b.dataset.type)});
+document.addEventListener('dragover',e=>{if(e.target.closest&&e.target.closest('#scroll'))e.preventDefault()});
+document.addEventListener('drop',e=>{if(!e.target.closest||!e.target.closest('#scroll'))return;e.preventDefault();const ty=e.dataTransfer.getData('text/plain');if(!IDX[S.cloud][ty])return;const r=$('board').getBoundingClientRect();addFromUI(ty,{x:Math.max(0,(e.clientX-r.left)/S.z-106),y:Math.max(0,(e.clientY-r.top)/S.z-31)})});
+let drag=null,link=null;
+function bpt(e){const r=$('board').getBoundingClientRect();return [(e.clientX-r.left)/S.z,(e.clientY-r.top)/S.z]}
+document.addEventListener('pointerdown',e=>{const h=e.target.closest&&e.target.closest('.hdl');if(h){if(!can('edit')){guard('edit');return}e.stopPropagation();const src=byId(+h.closest('.node').dataset.id);link={src,base:$('edges').innerHTML};h.setPointerCapture(e.pointerId);return}},true);
+document.addEventListener('pointermove',e=>{if(!link)return;const [x,y]=bpt(e);const s=link.src;$('edges').innerHTML=link.base+`<path d="M${s.x+212} ${s.y+31}L${x} ${y}" stroke="var(--acc)" stroke-width="2" stroke-dasharray="5 4" fill="none"/>`;document.querySelectorAll('.node.drop').forEach(x=>x.classList.remove('drop'));const over=document.elementFromPoint(e.clientX,e.clientY)?.closest('.node');if(over&&+over.dataset.id!==s.id)over.classList.add('drop')});
+document.addEventListener('pointerup',e=>{if(!link)return;const s=link.src;link=null;const over=document.elementFromPoint(e.clientX,e.clientY)?.closest('.node');if(over&&+over.dataset.id!==s.id){connectNodes(s,byId(+over.dataset.id));drawEdges();return}drawEdges()},true);
+document.addEventListener('pointerdown',e=>{if(link)return;const el=e.target.closest&&e.target.closest('.node');if(!el){if(e.target.closest&&e.target.closest('#scroll')&&!e.target.closest('.elab')&&S.sel){S.sel=null;renderBoard();renderInsp()}return}const n=byId(+el.dataset.id);drag={n,el,sx:e.clientX,sy:e.clientY,ox:n.x,oy:n.y,m:false};el.setPointerCapture(e.pointerId)});
+document.addEventListener('pointermove',e=>{if(!drag)return;if(!can('edit'))return;const dx=(e.clientX-drag.sx)/S.z,dy=(e.clientY-drag.sy)/S.z;if(!drag.m&&Math.abs(dx)+Math.abs(dy)>4){drag.m=true;snap()}if(!drag.m)return;drag.n.x=Math.max(0,Math.round((drag.ox+dx)/4)*4);drag.n.y=Math.max(0,Math.round((drag.oy+dy)/4)*4);drag.el.style.left=drag.n.x+'px';drag.el.style.top=drag.n.y+'px';drawEdges()});
+document.addEventListener('pointerup',()=>{if(!drag)return;const d=drag;drag=null;if(!d.m){S.sel=d.n.id;S.itab='set';renderBoard();renderInsp()}else boardSize()});
+document.addEventListener('keydown',e=>{if(e.target.closest&&e.target.closest('.node')&&(e.key==='Enter'||e.key===' ')){e.preventDefault();S.sel=+e.target.closest('.node').dataset.id;renderBoard();renderInsp();return}
+ if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'){e.preventDefault();$('cmd').hidden?openCmd():closeCmd();return}if(e.key==='Escape'){closeCmd();closeDlg();return}if(/INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName))return;if(S.page==='design'&&(e.key==='Delete'||e.key==='Backspace')&&S.sel){e.preventDefault();delSel()}if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='z'){e.preventDefault();const s=S.hist.pop();if(s){restore(s);render()}}});
+async function copyText(txt,msg){try{await navigator.clipboard.writeText(txt);toast(msg)}catch(err){toast('Copy was blocked by the browser. Select the code and press Ctrl C.')}}
+const cmd={i:0,L:[]};
+function openCmd(){$('cmd').hidden=false;$('cmdq').value='';cmd.i=0;renderCmd();$('cmdq').focus()}
+const closeCmd=()=>{$('cmd').hidden=true};
+function renderCmd(){const qq=$('cmdq').value.trim().toLowerCase().split(/\s+/).filter(Boolean);cmd.L=CAT[S.cloud].filter(e=>{const h=(e.label+' '+e.type+' '+CATS[e.cat][0]+' '+e.eq).toLowerCase();return qq.every(w=>h.includes(w))});cmd.i=Math.min(cmd.i,Math.max(0,cmd.L.length-1));$('cmdl').innerHTML=cmd.L.map((e,i)=>`<button class="opt" role="option" data-type="${e.type}" aria-selected="${i===cmd.i}" style="--cc:var(--c-${e.cat})"><span class="tile">${ico(e.cat)}</span><span>${esc(e.label)}</span><small>${e.type}</small></button>`).join('')||'<p class="explain" style="padding:12px">No matching service on this cloud.</p>';$('cmdc').textContent=`${cmd.L.length} of ${CAT[S.cloud].length} ${CL[S.cloud].label} services`;const s=$('cmdl').querySelector('[aria-selected=true]');if(s)s.scrollIntoView({block:'nearest'})}
+$('cmd').addEventListener('click',e=>{if(e.target.id==='cmd')closeCmd();const o=e.target.closest('.opt');if(o){e.stopPropagation();closeCmd();addFromUI(o.dataset.type)}});
+$('cmdq').addEventListener('input',()=>{cmd.i=0;renderCmd()});
+$('cmdq').addEventListener('keydown',e=>{if(e.key==='ArrowDown'){e.preventDefault();cmd.i=Math.min(cmd.L.length-1,cmd.i+1);renderCmd()}else if(e.key==='ArrowUp'){e.preventDefault();cmd.i=Math.max(0,cmd.i-1);renderCmd()}else if(e.key==='Enter'){const t=cmd.L[cmd.i];if(t){closeCmd();addFromUI(t.type)}}});
+/*CLOUD*/
+/*SHELL*/
+// ---------- boot ----------
+seedActivity();
+{const its=TPL.web.items;build(its);applyLinks(TPL.web.links);placeNew();autoLayout();S.deployed=snapObj();const web=S.nodes.find(n=>E(n).eq==='vm');const a=sizing(web);if(a)web.v[a.p]='t3.medium';const ses=addNode('aws_elasticache_cluster',{name:'sessions'});const csg=addNode('aws_elasticache_subnet_group',{name:'cache-subnets'});setRef(ses,A_(ses,'subnet_group_name'),csg,true);placeNew();S.hist=[]}
+window.BNY={convert,S,IDX,CAT,ARCH,addNode,connOptions,applyOpt,createJoin,files,policies,vis,isJ,E,endsOf,prune,render,placeNew,tf,refR,refList,refsOf,A_,PRICE,priceSrc,setLive:j=>{LIVE=j;LIVEKEY='';render()}};
+render();loadLivePrices();cloudBoot();
+}
+</script>
+</body></html>

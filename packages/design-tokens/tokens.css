@@ -1,0 +1,133 @@
+/* Bunyaad design tokens. The single source for colour, type, space, radius, shadow and motion.
+   Built from the current app palette (Geist, warm-grey ground, one cobalt accent) and reduced to a strict scale.
+   Rule: components use these variables only; no raw hex, px font sizes or radii in component code. */
+
+:root {
+  color-scheme: light dark;
+
+  /* ---------- Colour: surfaces and ink ---------- */
+  --color-ground:      light-dark(#f5f5f2, #0f1011); /* app background */
+  --color-surface:     light-dark(#ffffff, #17181a); /* cards, panels */
+  --color-surface-2:   light-dark(#f4f4f1, #1f2023); /* hover, inputs */
+  --color-surface-3:   light-dark(#eaeae6, #2a2b2f); /* pressed, selected rows */
+  --color-canvas:      light-dark(#fafaf8, #121315); /* designer board */
+  --color-code-bg:     light-dark(#fbfbf9, #131416);
+  --color-ink:         light-dark(#16171a, #ececec); /* primary text */
+  --color-ink-muted:   light-dark(#5f6167, #a3a5ac); /* secondary text, ≥5.6:1 light / ≥7.2:1 dark */
+  --color-ink-faint:   light-dark(#8a8c92, #75777e); /* placeholders, disabled; not for body text */
+  --color-line:        light-dark(#e4e4df, #2c2e32);
+  --color-line-strong: light-dark(#cfcfc9, #3b3d42);
+  --color-focus:       light-dark(#2b55e6, #86a2ff);
+
+  /* ---------- Colour: brand accent (actions only) ---------- */
+  --color-accent:        light-dark(#2b55e6, #86a2ff);
+  --color-accent-hover:  light-dark(#2247c7, #a3b8ff);
+  --color-accent-ink:    light-dark(#ffffff, #0c0f1f);
+  --color-accent-soft:   light-dark(#ebf0fe, #1c2340);
+
+  /* ---------- Colour: status (results of checks) ---------- */
+  --color-ok:        light-dark(#1d8549, #5fd38f);
+  --color-ok-soft:   light-dark(#e8f5ed, #14271c);
+  --color-warn:      light-dark(#a35f00, #f3b54a);
+  --color-warn-soft: light-dark(#fdf3e3, #2c2112);
+  --color-crit:      light-dark(#cf3420, #ff7d6b);
+  --color-crit-soft: light-dark(#fdecea, #331815);
+
+  /* ---------- Colour: change impact (plan results on canvas and in review) ---------- */
+  --impact-create:      var(--color-ok);
+  --impact-create-soft: var(--color-ok-soft);
+  --impact-update:      var(--color-warn);
+  --impact-update-soft: var(--color-warn-soft);
+  --impact-destroy:     var(--color-crit);
+  --impact-destroy-soft:var(--color-crit-soft);
+  --impact-unchanged-opacity: 0.38;
+
+  /* ---------- Colour: environments (never reuse status colours) ---------- */
+  --env-prod-bg:    var(--color-ink);        /* filled ink badge: serious, not "error" */
+  --env-prod-ink:   var(--color-surface);
+  --env-staging-bg: light-dark(#efe9fb, #261f38);
+  --env-staging-ink:light-dark(#5b3cc4, #b9a3ff);
+  --env-dev-bg:     var(--color-surface-2);
+  --env-dev-ink:    var(--color-ink-muted);
+
+  /* ---------- Colour: service categories (canvas node icons) ---------- */
+  --cat-network:   light-dark(#2563c9, #7aa7f0);
+  --cat-compute:   light-dark(#c2560c, #f59e5b);
+  --cat-container: light-dark(#0f8577, #4fd1c0);
+  --cat-serverless:light-dark(#a1349e, #e687e3);
+  --cat-storage:   light-dark(#3f8a2a, #8fd17a);
+  --cat-database:  light-dark(#5b45d6, #a493ff);
+  --cat-messaging: light-dark(#b4730b, #f0c060);
+  --cat-security:  light-dark(#c2342d, #f08a84);
+  --cat-monitoring:light-dark(#5f6167, #a3a5ac);
+  --cat-ai:        light-dark(#2b6fd6, #82b1ff);
+
+  /* ---------- Type ---------- */
+  --font-sans: "Geist", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "Geist Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+
+  /* 7 sizes, plus 11px only for dense canvas tags (node change tags, edge labels). Body is 14. */
+  --text-2xs: 11px;  --leading-2xs: 14px;
+  --text-xs:  12px;  --leading-xs:  16px;  /* badges, captions, canvas sublabels */
+  --text-sm:  13px;  --leading-sm:  18px;  /* secondary text, table cells, code */
+  --text-md:  14px;  --leading-md:  20px;  /* body, inputs, buttons */
+  --text-lg:  16px;  --leading-lg:  24px;  /* card titles, inspector title */
+  --text-xl:  20px;  --leading-xl:  28px;  /* section titles */
+  --text-2xl: 24px;  --leading-2xl: 32px;  /* page titles */
+  --text-3xl: 32px;  --leading-3xl: 40px;  /* big numbers on dashboard, landing headings */
+
+  --weight-regular: 400;
+  --weight-medium:  500;
+  --weight-semibold:600;
+  --tracking-tight: -0.01em; /* 20px and above */
+
+  /* ---------- Space (4px scale) ---------- */
+  --space-0: 0;
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-10:40px;
+  --space-12:48px;
+  --space-16:64px;
+
+  /* ---------- Radius: 3 sizes + pill ---------- */
+  --radius-sm:   4px;  /* badges, kbd, small chips */
+  --radius-md:   8px;  /* buttons, inputs, canvas nodes */
+  --radius-lg:  12px;  /* cards, panels, dialogs */
+  --radius-full: 999px;
+
+  /* ---------- Borders and elevation (hairlines first, shadows only for floating layers) ---------- */
+  --border: 1px solid var(--color-line);
+  --border-strong: 1px solid var(--color-line-strong);
+  --shadow-float: 0 1px 2px rgb(0 0 0 / .06), 0 8px 24px rgb(0 0 0 / .10); /* menus, popovers, ⌘K */
+  --shadow-dialog: 0 2px 4px rgb(0 0 0 / .08), 0 24px 48px rgb(0 0 0 / .18);
+  --ring-focus: 0 0 0 2px var(--color-surface), 0 0 0 4px var(--color-focus);
+
+  /* ---------- Motion: only to explain change ---------- */
+  --ease-out: cubic-bezier(.2, .8, .2, 1);
+  --dur-fast: 120ms;  /* hover, press */
+  --dur-base: 160ms;  /* panels, tabs */
+  --dur-slow: 200ms;  /* impact highlight, layout changes on canvas */
+
+  /* ---------- Layout ---------- */
+  --topbar-h: 52px;
+  --statusbar-h: 40px;
+  --sidebar-w: 264px;
+  --inspector-w: 360px;
+  --content-max: 1200px;
+  --control-h-sm: 28px;
+  --control-h-md: 36px;
+  --control-h-lg: 44px; /* touch targets, landing */
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root { --dur-fast: 0ms; --dur-base: 0ms; --dur-slow: 0ms; }
+}
+
+/* Theme override: the app sets data-theme on <html> when the user picks one; otherwise the OS decides. */
+:root[data-theme="light"] { color-scheme: light; }
+:root[data-theme="dark"]  { color-scheme: dark; }

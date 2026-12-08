@@ -1,0 +1,48 @@
+# Bunyaad SaaS, full stack on one machine: Postgres, API + web app, worker.
+#   ./scripts/setup-env.sh      # once: writes .env with fresh secrets
+#   docker compose up -d --build
+#   open http://localhost:8080
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: bunyaad
+      POSTGRES_USER: bunyaad
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?run scripts/setup-env.sh first}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U bunyaad -d bunyaad"]
+      interval: 5s
+      retries: 20
+    restart: unless-stopped
+
+  api:
+    build: { context: ., dockerfile: apps/api/Dockerfile, target: app }
+    image: bunyaad-api:latest
+    env_file: .env
+    environment:
+      DATABASE_URL: postgres://bunyaad:${DB_PASSWORD}@db:5432/bunyaad
+      APP_DATABASE_URL: postgres://bunyaad_app:${APP_DB_PASSWORD}@db:5432/bunyaad
+      PORT: "8080"                         # inside the container; PORT in .env only picks the port on your machine
+    ports:
+      - "${PORT:-8080}:8080"
+    depends_on:
+      db: { condition: service_healthy }
+    restart: unless-stopped
+
+  worker:
+    build: { context: ., dockerfile: apps/api/Dockerfile, target: worker }
+    image: bunyaad-worker:latest
+    env_file: .env
+    environment:
+      DATABASE_URL: postgres://bunyaad:${DB_PASSWORD}@db:5432/bunyaad
+      APP_DATABASE_URL: postgres://bunyaad_app:${APP_DB_PASSWORD}@db:5432/bunyaad
+      PUBLIC_URL: http://api:8080          # runners reach the state backend inside the compose network
+    depends_on:
+      db: { condition: service_healthy }
+      api: { condition: service_started }
+    restart: unless-stopped
+
+volumes:
+  pgdata:

@@ -1,0 +1,7 @@
+__pycache__/
+*.png
+.DS_Store
+.env
+data/
+node_modules/
+apps/api/dist/

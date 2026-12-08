@@ -1,0 +1,95 @@
+{
+  "_doc": "Which official price list SKU each Terraform resource maps to. monthly = unit price x qty (qty 730 = hours in a month). 'sum' adds parts (e.g. vCPU + RAM). 'ref' copies another entry. Edit this file to add resources; no code changes needed.",
+  "regions": { "aws": ["us-east-1"], "azure": ["eastus"], "gcp": ["us-central1"], "oci": ["us-ashburn-1"], "do": ["nyc3"] },
+  "aws": {
+    "aws_instance": { "k": "instance_type", "m": {
+      "t3.micro":   { "svc": "AmazonEC2", "f": { "instanceType": "t3.micro",   "operatingSystem": "Linux", "tenancy": "Shared", "preInstalledSw": "NA", "capacitystatus": "Used", "licenseModel": "No License required" }, "qty": 730 },
+      "t3.small":   { "svc": "AmazonEC2", "f": { "instanceType": "t3.small",   "operatingSystem": "Linux", "tenancy": "Shared", "preInstalledSw": "NA", "capacitystatus": "Used", "licenseModel": "No License required" }, "qty": 730 },
+      "t3.medium":  { "svc": "AmazonEC2", "f": { "instanceType": "t3.medium",  "operatingSystem": "Linux", "tenancy": "Shared", "preInstalledSw": "NA", "capacitystatus": "Used", "licenseModel": "No License required" }, "qty": 730 },
+      "m6i.large":  { "svc": "AmazonEC2", "f": { "instanceType": "m6i.large",  "operatingSystem": "Linux", "tenancy": "Shared", "preInstalledSw": "NA", "capacitystatus": "Used", "licenseModel": "No License required" }, "qty": 730 } } },
+    "aws_db_instance": { "k": "instance_class", "m": {
+      "db.t3.micro":  { "svc": "AmazonRDS", "f": { "instanceType": "db.t3.micro",  "databaseEngine": "PostgreSQL", "deploymentOption": "Single-AZ" }, "qty": 730 },
+      "db.t3.small":  { "svc": "AmazonRDS", "f": { "instanceType": "db.t3.small",  "databaseEngine": "PostgreSQL", "deploymentOption": "Single-AZ" }, "qty": 730 },
+      "db.t3.medium": { "svc": "AmazonRDS", "f": { "instanceType": "db.t3.medium", "databaseEngine": "PostgreSQL", "deploymentOption": "Single-AZ" }, "qty": 730 } } },
+    "aws_elasticache_cluster": { "k": "node_type", "m": {
+      "cache.t3.micro": { "svc": "AmazonElastiCache", "f": { "instanceType": "cache.t3.micro", "cacheEngine": "Redis" }, "qty": 730 },
+      "cache.t3.small": { "svc": "AmazonElastiCache", "f": { "instanceType": "cache.t3.small", "cacheEngine": "Redis" }, "qty": 730 } } },
+    "aws_nat_gateway":  { "f": { "svc": "AmazonEC2", "f": { "productFamily": "NAT Gateway" }, "match": { "usagetype": "NatGateway-Hours$" }, "qty": 730 } },
+    "aws_lb":           { "f": { "svc": "AWSELB", "f": { "productFamily": "Load Balancer-Application" }, "match": { "usagetype": "LoadBalancerUsage$" }, "qty": 730 } },
+    "aws_eks_cluster":  { "f": { "svc": "AmazonEKS", "f": {}, "match": { "usagetype": "AmazonEKS-Hours:perCluster$" }, "qty": 730 } },
+    "aws_eip":          { "f": { "svc": "AmazonVPC", "f": {}, "match": { "usagetype": "PublicIPv4:InUseAddress$" }, "qty": 730 } },
+    "aws_vpc_endpoint": { "f": { "svc": "AmazonVPC", "f": {}, "match": { "usagetype": "VpcEndpoint-Hours$" }, "qty": 730 } },
+    "aws_s3_bucket":    { "f": { "svc": "AmazonS3", "f": { "storageClass": "General Purpose", "volumeType": "Standard" }, "qty": 100, "note": "100 GB stored" } },
+    "aws_ebs_volume":   { "per": { "svc": "AmazonEC2", "f": { "productFamily": "Storage", "volumeApiName": "gp3" }, "qty": 1 } },
+    "aws_kms_key":      { "f": { "svc": "awskms", "f": {}, "match": { "usagetype": "KMS-Keys$" }, "qty": 1 } },
+    "aws_secretsmanager_secret": { "f": { "svc": "AWSSecretsManager", "f": {}, "match": { "usagetype": "AWSSecretsManager-Secrets$" }, "qty": 1 } },
+    "aws_route53_zone": { "f": { "svc": "AmazonRoute53", "global": true, "f": {}, "match": { "usagetype": "^HostedZone$" }, "qty": 1 } },
+    "aws_autoscaling_group": { "per": { "ref": "aws_instance|t3.small" } },
+    "aws_eks_node_group":    { "per": { "ref": "aws_instance|t3.medium" } }
+  },
+  "azure": {
+    "azurerm_linux_virtual_machine": { "k": "size", "m": {
+      "Standard_B1s":    { "filter": "serviceName eq 'Virtual Machines' and armSkuName eq 'Standard_B1s'",    "exclude": { "productName": "Windows", "skuName": "Spot|Low Priority" }, "qty": 730 },
+      "Standard_B2s":    { "filter": "serviceName eq 'Virtual Machines' and armSkuName eq 'Standard_B2s'",    "exclude": { "productName": "Windows", "skuName": "Spot|Low Priority" }, "qty": 730 },
+      "Standard_D2s_v5": { "filter": "serviceName eq 'Virtual Machines' and armSkuName eq 'Standard_D2s_v5'", "exclude": { "productName": "Windows", "skuName": "Spot|Low Priority" }, "qty": 730 } } },
+    "azurerm_linux_virtual_machine_scale_set": { "k": "sku", "m": {
+      "Standard_B2s":    { "ref": "azurerm_linux_virtual_machine|Standard_B2s" },
+      "Standard_D2s_v5": { "ref": "azurerm_linux_virtual_machine|Standard_D2s_v5" } } },
+    "azurerm_kubernetes_cluster": { "k": "default_node_pool.vm_size", "m": {
+      "Standard_B2s":    { "ref": "azurerm_linux_virtual_machine|Standard_B2s" },
+      "Standard_D2s_v5": { "ref": "azurerm_linux_virtual_machine|Standard_D2s_v5" } } },
+    "azurerm_postgresql_flexible_server": { "k": "sku_name", "m": {
+      "B_Standard_B1ms": { "filter": "serviceName eq 'Azure Database for PostgreSQL'", "match": { "productName": "Flexible Server.*Burstable", "skuName": "^B1ms$", "meterName": "vCore|B1ms" }, "qty": 730 } } },
+    "azurerm_mysql_flexible_server": { "k": "sku_name", "m": {
+      "B_Standard_B1ms": { "filter": "serviceName eq 'Azure Database for MySQL'", "match": { "productName": "Flexible Server.*Burstable", "skuName": "^B1ms$" }, "qty": 730 } } },
+    "azurerm_redis_cache":    { "f": { "filter": "serviceName eq 'Redis Cache'", "match": { "productName": "Basic", "skuName": "^C0$" }, "qty": 730 } },
+    "azurerm_storage_account":{ "f": { "filter": "serviceName eq 'Storage' and skuName eq 'Hot LRS'", "match": { "productName": "^General Block Blob v2$", "meterName": "Hot LRS Data Stored" }, "qty": 100, "note": "100 GB stored" } },
+    "azurerm_public_ip":      { "f": { "filter": "serviceName eq 'Virtual Network'", "match": { "productName": "IP Addresses", "meterName": "Standard IPv4 Static Public IP" }, "qty": 730 } },
+    "azurerm_nat_gateway":    { "f": { "filter": "serviceName eq 'Virtual Network'", "match": { "productName": "NAT Gateway", "meterName": "Gateway" }, "qty": 730 } },
+    "azurerm_lb":             { "f": { "filter": "serviceName eq 'Load Balancer'", "match": { "meterName": "Standard Included LB Rules and Outbound Rules" }, "qty": 730 } },
+    "azurerm_service_plan": { "k": "sku_name", "m": {
+      "B1":   { "filter": "serviceName eq 'Azure App Service' and skuName eq 'B1'",   "match": { "productName": "Linux" }, "qty": 730 },
+      "P1v3": { "filter": "serviceName eq 'Azure App Service' and skuName eq 'P1 v3'", "match": { "productName": "Linux" }, "qty": 730 } } },
+    "azurerm_container_registry": { "k": "sku", "m": {
+      "Basic":    { "filter": "serviceName eq 'Container Registry' and skuName eq 'Basic'",    "match": { "meterName": "Registry Unit" }, "qty": 30 },
+      "Standard": { "filter": "serviceName eq 'Container Registry' and skuName eq 'Standard'", "match": { "meterName": "Registry Unit" }, "qty": 30 },
+      "Premium":  { "filter": "serviceName eq 'Container Registry' and skuName eq 'Premium'",  "match": { "meterName": "Registry Unit" }, "qty": 30 } } }
+  },
+  "gcp": {
+    "google_compute_instance": { "k": "machine_type", "m": {
+      "e2-micro":      { "sum": [ { "svc": "Compute Engine", "desc": "^E2 Instance Core running in", "qty": 182.5 }, { "svc": "Compute Engine", "desc": "^E2 Instance Ram running in", "qty": 730 } ] },
+      "e2-small":      { "sum": [ { "svc": "Compute Engine", "desc": "^E2 Instance Core running in", "qty": 365 },   { "svc": "Compute Engine", "desc": "^E2 Instance Ram running in", "qty": 1460 } ] },
+      "e2-medium":     { "sum": [ { "svc": "Compute Engine", "desc": "^E2 Instance Core running in", "qty": 730 },   { "svc": "Compute Engine", "desc": "^E2 Instance Ram running in", "qty": 2920 } ] },
+      "n2-standard-2": { "sum": [ { "svc": "Compute Engine", "desc": "^N2 Instance Core running in", "qty": 1460 },  { "svc": "Compute Engine", "desc": "^N2 Instance Ram running in", "qty": 5840 } ] } } },
+    "google_compute_region_instance_group_manager": { "per": { "ref": "google_compute_instance|e2-small" } },
+    "google_container_node_pool": { "per": { "ref": "google_compute_instance|e2-medium" } },
+    "google_sql_database_instance": { "k": "settings.tier", "m": {
+      "db-f1-micro": { "svc": "Cloud SQL", "desc": "PostgreSQL.*Micro instance", "qty": 730 },
+      "db-g1-small": { "svc": "Cloud SQL", "desc": "PostgreSQL.*Small instance", "qty": 730 },
+      "db-custom-2-7680": { "sum": [ { "svc": "Cloud SQL", "desc": "PostgreSQL: Zonal - vCPU", "qty": 1460 }, { "svc": "Cloud SQL", "desc": "PostgreSQL: Zonal - RAM", "qty": 5475 } ] } } },
+    "google_container_cluster":  { "f": { "svc": "Kubernetes Engine", "desc": "Kubernetes Clusters", "anyRegion": true, "qty": 730 } },
+    "google_redis_instance":     { "f": { "svc": "Cloud Memorystore for Redis", "desc": "Basic M1", "qty": 730 } },
+    "google_storage_bucket":     { "f": { "svc": "Cloud Storage", "desc": "^Standard Storage", "qty": 100, "note": "100 GB stored" } },
+    "google_compute_disk":       { "per": { "svc": "Compute Engine", "desc": "^Storage PD Capacity", "qty": 1 } },
+    "google_compute_router_nat": { "f": { "svc": "Compute Engine", "desc": "NAT Gateway", "qty": 730 } },
+    "google_compute_global_forwarding_rule": { "f": { "svc": "Compute Engine", "desc": "Forwarding Rule Minimum", "anyRegion": true, "qty": 730 } },
+    "google_compute_backend_service":        { "f": { "ref": "google_compute_global_forwarding_rule|_" } }
+  },
+  "oci": {
+    "oci_core_instance": { "k": "shape", "m": {
+      "VM.Standard.E4.Flex": { "sum": [ { "name": "Compute - Standard - E4 - OCPU", "qty": 730 }, { "name": "Compute - Standard - E4 - Memory", "qty": 5840 } ], "note": "1 OCPU, 8 GB" },
+      "VM.Standard.E5.Flex": { "sum": [ { "name": "Compute - Standard - E5 - OCPU", "qty": 730 }, { "name": "Compute - Standard - E5 - Memory", "qty": 5840 } ], "note": "1 OCPU, 8 GB" } } },
+    "oci_load_balancer_load_balancer": { "f": { "sum": [ { "name": "Load Balancer Base", "qty": 730 }, { "name": "Load Balancer Bandwidth", "qty": 7300 } ], "note": "10 Mbps" } },
+    "oci_objectstorage_bucket": { "f": { "name": "Object Storage - Storage$", "qty": 100, "note": "100 GB stored" } },
+    "oci_core_volume": { "per": { "name": "Block Volume - Storage$", "qty": 1 } },
+    "oci_database_autonomous_database": { "f": { "sum": [ { "name": "Autonomous Transaction Processing - ECPU", "qty": 1460 }, { "name": "Autonomous Database Storage", "qty": 1024 } ], "note": "2 ECPU, 1 TB" } },
+    "oci_containerengine_node_pool": { "per": { "ref": "oci_core_instance|VM.Standard.E4.Flex" } }
+  },
+  "do": {
+    "digitalocean_droplet": { "k": "size", "m": {
+      "s-1vcpu-1gb": { "size": "s-1vcpu-1gb" }, "s-1vcpu-2gb": { "size": "s-1vcpu-2gb" },
+      "s-2vcpu-4gb": { "size": "s-2vcpu-4gb" }, "s-4vcpu-8gb": { "size": "s-4vcpu-8gb" } } },
+    "digitalocean_kubernetes_cluster": { "k": "node_pool.size", "m": {
+      "s-2vcpu-4gb": { "size": "s-2vcpu-4gb" }, "s-4vcpu-8gb": { "size": "s-4vcpu-8gb" } } }
+  }
+}
