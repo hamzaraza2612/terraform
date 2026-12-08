@@ -18,7 +18,8 @@ export async function runWithToken(baseUrl: string, token: string, opts: { tofuB
     const res = await execute(job, { mode: 'local', image: '', tofuBin: opts.tofuBin ?? process.env.TOFU_BIN ?? 'tofu',
       workRoot: opts.workRoot ?? '/tmp/run', timeoutMin: opts.timeoutMin ?? Number(process.env.RUN_TIMEOUT_MIN ?? 60) }, l => { buf.push(l); });
     clearInterval(t); await flush();
-    await call('/api/runner/finish', res);
+    if (res.plan) await call('/api/runner/plan', { plan: res.plan.toString('base64') });
+    else await call('/api/runner/finish', res);
     return res;
   } finally { clearInterval(t); }
 }

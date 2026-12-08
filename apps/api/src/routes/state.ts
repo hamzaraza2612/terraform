@@ -49,8 +49,8 @@ export default async function routes(app: FastifyInstance) {
       const env = (await tx.query('SELECT state_lock FROM environments WHERE id = $1 FOR UPDATE', [envId])).rows[0];
       if (!env) throw new HttpError(404, 'not_found', 'State not found');
       if (env.state_lock && env.state_lock.ID !== lockId) throw new HttpError(409, 'locked', `State is locked by ${env.state_lock.Who ?? 'another run'}`);
-      await tx.query('INSERT INTO state_versions (org_id, environment_id, serial, sealed, run_id) VALUES (app_org(), $1, $2, $3, $4)',
-        [envId, Number(state.serial ?? 0), seal(a.orgId, raw), a.who.startsWith('run:') ? a.who.slice(4) : null]);
+      await tx.query('INSERT INTO state_versions (org_id, environment_id, serial, lineage, sealed, run_id) VALUES (app_org(), $1, $2, $3, $4, $5)',
+        [envId, Number(state.serial ?? 0), typeof state.lineage === 'string' ? state.lineage : null, seal(a.orgId, raw), a.who.startsWith('run:') ? a.who.slice(4) : null]);
       // keep the last 100 versions per environment
       await tx.query(`DELETE FROM state_versions WHERE environment_id = $1 AND id NOT IN (
         SELECT id FROM state_versions WHERE environment_id = $1 ORDER BY created_at DESC LIMIT 100)`, [envId]);

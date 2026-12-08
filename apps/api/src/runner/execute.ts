@@ -1,5 +1,6 @@
 import { spawn } from 'node:child_process';
-import { chownSync, mkdirSync, readdirSync, rmSync, writeFileSync, existsSync } from 'node:fs';
+import { chownSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync, existsSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 import { dirname, join, resolve } from 'node:path';
 
 // Runs OpenTofu for one job in a fresh directory, in a container (managed) or on the host (agent/dev).
@@ -15,9 +16,11 @@ export interface Job {
   cloud_auth: Record<string, string>;
   environment?: string;
   variables?: Record<string, { value: string; sensitive: boolean }>;
+  phase?: 'plan' | 'apply';             // apply/destroy runs: 'plan' saves a plan for review, 'apply' applies it
+  plan?: { b64: string; sha256: string };  // apply phase only: the exact plan that was approved
 }
 
-export interface RunResult { ok: boolean; exitCode: number; summary: { add: number; change: number; destroy: number; drift?: boolean; error?: string } }
+export interface RunResult { ok: boolean; exitCode: number; summary: { add: number; change: number; destroy: number; drift?: boolean; error?: string }; plan?: Buffer }
 export interface ExecOptions { mode: 'docker' | 'local'; image: string; tofuBin: string; workRoot: string; timeoutMin: number; network?: string }
 
 const SAFE = /^(?!\/)(?!.*\.\.)[A-Za-z0-9_./-]+$/;
@@ -118,6 +121,19 @@ export async function execute(job: Job, o: ExecOptions, log: (line: string) => v
       summary.drift = code === 2;
       return { ok: code === 0 || code === 2, exitCode: code, summary };
     }
+    if (job.phase === 'apply' && (job.kind === 'apply' || job.kind === 'destroy')) {
+      // Apply exactly the approved plan file. Never plan again here.
+      const bytes = Buffer.from(job.plan?.b64 ?? '', 'base64');
+      if (!job.plan || createHash('sha256').update(bytes).digest('hex') !== job.plan.sha256) {
+        log('The plan file does not match the approved plan. Nothing was applied.');
+        return { ok: false, exitCode: 1, summary: { ...summary, error: 'plan hash mismatch' } };
+      }
+      writeFileSync(join(dir, 'bunyaad.plan'), bytes);
+      if (o.mode === 'docker' && process.getuid?.() === 0) chownTree(dir, 1000, 1000);
+      log(`$ tofu apply bunyaad.plan   (approved plan ${job.plan.sha256.slice(0, 12)})`);
+      code = await tofu(['apply', '-input=false', '-lock-timeout=60s', 'bunyaad.plan']);
+      return { ok: code === 0, exitCode: code, summary: code === 0 ? summary : { ...summary, error: 'apply failed' } };
+    }
     const planArgs = ['plan', '-input=false', '-out=bunyaad.plan', '-detailed-exitcode', '-lock-timeout=60s', ...varFile, ...(job.kind === 'destroy' ? ['-destroy'] : [])];
     log(`$ tofu ${planArgs.join(' ')}`);
     code = await tofu(planArgs);
@@ -133,10 +149,10 @@ export async function execute(job: Job, o: ExecOptions, log: (line: string) => v
       }
     } catch { /* summary stays at zero if show output was not captured */ }
     log(`Plan: ${summary.add} to add, ${summary.change} to change, ${summary.destroy} to destroy.`);
-    if (job.kind === 'plan' || code === 0) return { ok: true, exitCode: 0, summary };
-    log('$ tofu apply bunyaad.plan');
-    code = await tofu(['apply', '-input=false', '-lock-timeout=60s', 'bunyaad.plan']);
-    return { ok: code === 0, exitCode: code, summary: code === 0 ? summary : { ...summary, error: 'apply failed' } };
+    if (job.kind === 'plan') return { ok: true, exitCode: 0, summary };
+    // apply/destroy, plan phase: hand the saved plan back for review. Nothing is applied in this phase.
+    log('Plan saved for review. Nothing is applied until this exact plan is approved.');
+    return { ok: true, exitCode: 0, summary, plan: readFileSync(join(dir, 'bunyaad.plan')) };
   } finally {
     if (existsSync(dir)) rmSync(dir, { recursive: true, force: true });
   }

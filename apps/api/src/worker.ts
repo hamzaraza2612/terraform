@@ -3,7 +3,7 @@ import { fileURLToPath } from 'node:url';
 import { config } from './config.js';
 import { one, q, withOrg } from './db.js';
 import { migrate } from './migrate.js';
-import { buildJob, finishRun, logSink } from './runs.js';
+import { finishRun, loadJob, logSink, storePlan } from './runs.js';
 import { execute, type ExecOptions } from './runner/execute.js';
 import { audit, count } from './audit.js';
 import { runnerToken } from './keys.js';
@@ -33,11 +33,12 @@ export async function runOnce(): Promise<boolean> {
   if (opts.mode === ('ecs' as any)) { await launchEcs(c.org_id, c.run_id); return true; }
   const sink = logSink(c.org_id, c.run_id);
   try {
-    const job = await withOrg(c.org_id, tx => buildJob(tx, c.run_id));
-    sink.log(`Run ${job.kind} started on the Bunyaad managed runner.`);
+    const job = await loadJob(c.org_id, c.run_id);
+    sink.log(`Run ${job.kind} (${job.phase ?? 'plan'} phase) started on the Bunyaad managed runner.`);
     const res = await execute(job, opts, sink.log);
     await sink.close();
-    await finishRun(c.org_id, c.run_id, res);
+    if (res.plan) await storePlan(c.org_id, c.run_id, res.plan);
+    else await finishRun(c.org_id, c.run_id, res);
   } catch (e) {
     sink.log(`Run failed: ${(e as Error).message}`);
     await sink.close();
