@@ -7,7 +7,8 @@ browser ── index.html (built from src/app.html + catalog.js + cloud.js + she
 api  (apps/api, Fastify, TypeScript)  ── Postgres 16 (RLS per org)
    ▲ one-run tokens                       ▲
    │                                      │ owner connection (claims, drift schedule, prices)
-runner (OpenTofu)                      worker
+job container per run (OpenTofu)       worker
+   ▲ started by the orchestrator (pool secret + Docker socket, no customer code)
 ```
 
 ## Frontend
@@ -20,27 +21,41 @@ runner (OpenTofu)                      worker
 
 ## API (`apps/api/src`)
 - **`routes/`:** `auth`, `orgs` (members, invites, tokens, audit), `projects` (versions, environments, variables), `runs`, `git` (GitHub/GitLab), `billing` (Paddle), `state` (OpenTofu HTTP backend), `oidc` (issuer), `runner` (managed runners), `agent` (self-hosted), `pricing`.
-- **Tenancy:** `withOrg(orgId, tx)` sets `app.org_id`, and RLS policies filter by it. Cross-tenant lookups (`claim_run`, `resolve_api_token`, …) are SECURITY DEFINER functions.
+- **Tenancy:** `withOrg(orgId, tx)` sets `app.org_id` (transaction-local), and FORCE RLS policies filter every tenant table by it. The app role `bunyaad_app` is not a superuser and has no BYPASSRLS. Cross-tenant lookups (`claim_run`, `resolve_api_token`, …) are SECURITY DEFINER functions owned by `bunyaad_definer` (no login, no BYPASSRLS, admitted by an explicit per-table policy) with `search_path = public, pg_temp`. New definer functions must be handed to that role: migration 007 shows how.
 - **Crypto:** per-org AES-GCM keys come from `MASTER_KEY` through HKDF and encrypt state, variables and tokens. RS256 keys sign the OIDC, state and runner tokens.
 
 ## Runs: who executes customer code
-| Mode | Where OpenTofu runs | Secrets it can reach |
+| Mode | Where OpenTofu runs | What it can reach |
 |---|---|---|
-| `pool` (compose default) | The `runner` container; it claims runs via `POST /api/runner/claim` | Only the run's own job (one-run token, state token, OIDC token) |
-| `ecs` (AWS) | One Fargate task per run, no inbound access, outbound 443 only | Same as `pool` |
-| agent | The customer's own machine | The customer's own credentials |
-| `local` | Inside the worker | **Everything.** Tests and development only; refused in production |
+| `pool` + orchestrator (compose) | One disposable container per run, started by the trusted orchestrator. Settings: uid 1000, read-only rootfs, tmpfs `/tmp`, no capabilities, no-new-privileges, pids/memory/cpu limits, removed afterwards, on the `bunyaad_jobs` network (job IPs 172.29.0.128/25). `scripts/runner-firewall.sh` blocks metadata, private ranges and the host. | Its own one-run token, state token and OIDC token; the API; the internet |
+| `ecs` (AWS) | One Fargate task per run, runner-only execution role, task role with no permissions, read-only rootfs, all capabilities dropped, egress 443/53 only, no VPC ingress | Same as above |
+| agent | The customer's machine | The customer's own credentials |
+| `local` | Inside the worker | Everything. Tests and development only; production refuses it |
 
-A run goes: queued → (needs_approval) → running → succeeded / failed / canceled. A reaper fails runs that are stuck.
+The orchestrator (`runner-orchestrator.ts`) holds `RUNNER_POOL_SECRET` and the Docker socket. It claims a run, gets a one-run token, and runs `docker run` with only `BUNYAAD_URL` and `BUNYAAD_RUN_TOKEN` (passed by name, so they never appear in argv). After the container exits, it fails the run if the job didn't report (crash, OOM or timeout).
+
+### Apply and destroy: reviewed plans
+1. Request: the run is created queued, in the plan phase. A unique index allows one apply/destroy per environment to be queued, waiting or running.
+2. Plan phase: the runner runs `tofu plan -out` and uploads the plan file (`POST /api/runner/plan`).
+3. The server reads the file itself (`plan-file.ts`: zip plus planfile protobuf; OpenTofu plan encryption is decrypted with the environment's passphrase). From it the server gets:
+   - every address and its action (create, update, replace, delete);
+   - the prior state's lineage and serial.
+4. The server seals the plan with the org key and stores its sha256, warnings, the cost difference, and an expiry (`PLAN_TTL_HOURS`, default 24).
+5. Environments with approval (prod always) wait in `needs_approval`. Others auto-approve that plan.
+6. Approve: an admin posts the plan hash. Four-eyes applies. Production destroys and replaces need the project name typed in. The approval fails if the plan expired, a newer design version exists, or the state lineage/serial changed.
+7. Apply phase: the claim re-checks validity, the job receives the stored bytes, the runner re-checks the hash and runs `tofu apply <plan>`. OpenTofu itself also refuses a stale plan.
+8. Every step is audited with the plan hash. Plan bytes never go to the browser.
+
+A run goes: queued (plan) → running → needs_approval | queued (apply) → running → succeeded / failed; or rejected / expired / canceled. The reaper fails runs whose runner died and expires unapproved plans.
 
 ## Data
 - **Migrations:** `apps/api/migrations/00N_*.sql`. They are additive only and applied at start by `migrate.ts`.
 - **Key tables:** `orgs`, `memberships`, `projects`, `design_versions` (graph + files, append-only), `environments`, `state_versions`, `runs`, `run_logs`, `audit_log`, `billing_events`, `price_snapshots`.
 
 ## Deployment
-- **Docker Compose:** `db`, `api`, `worker` and `runner`.
+- **Docker Compose:** `db`, `api`, `worker`, `orchestrator`, plus `job-image`, which only builds the job image.
   - Postgres sits only on an internal network.
-  - The runner sits on a separate internal network that has the API but not the database.
+  - Job containers sit on `bunyaad_jobs`, which has the API but not the database. The orchestrator sits on the internal `runners` network.
 - **AWS (`infra/aws`):** RDS, ECS (api, worker, runner tasks), ALB with TLS, and Secrets Manager. GitHub Actions deploys only after CI passes on `main`.
 
 ## Decisions

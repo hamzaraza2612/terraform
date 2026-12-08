@@ -5,7 +5,7 @@ import { HttpError } from '../auth.js';
 import { runnerToken, verifyRunnerToken } from '../keys.js';
 import { config } from '../config.js';
 import { createHash, timingSafeEqual } from 'node:crypto';
-import { appendLogs, buildJob, finishRun } from '../runs.js';
+import { appendLogs, finishRun, loadJob, MAX_PLAN_BYTES, storePlan } from '../runs.js';
 
 // Managed runner tasks (one ECS task per run) use a token that names exactly one run.
 async function runOf(req: FastifyRequest): Promise<{ runId: string; orgId: string }> {
@@ -39,7 +39,13 @@ export default async function routes(app: FastifyInstance) {
 
   app.get('/api/runner/job', async (req) => {
     const { runId, orgId } = await runOf(req);
-    return { job: await withOrg(orgId, tx => buildJob(tx, runId)) };
+    return { job: await loadJob(orgId, runId) };
+  });
+  // Plan phase of an apply/destroy: the saved plan file. The server reads it itself (plan-file.ts).
+  app.post('/api/runner/plan', { bodyLimit: Math.ceil(MAX_PLAN_BYTES * 1.4) }, async (req) => {
+    const { runId, orgId } = await runOf(req);
+    const b = z.object({ plan: z.string().max(Math.ceil(MAX_PLAN_BYTES * 1.37)) }).parse(req.body);
+    return storePlan(orgId, runId, Buffer.from(b.plan, 'base64'));
   });
   app.post('/api/runner/logs', async (req) => {
     const { runId, orgId } = await runOf(req);

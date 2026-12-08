@@ -1,12 +1,15 @@
-# Bunyaad SaaS, full stack on one machine: Postgres, API + web app, worker, runner.
-#   ./scripts/setup-env.sh      # once: writes .env with fresh secrets
+# Bunyaad SaaS, full stack on one machine: Postgres, API + web app, worker, runner orchestrator.
+#   ./scripts/setup-env.sh                  # once: writes .env with fresh secrets
 #   docker compose up -d --build
-#   open http://localhost:8080   (put a TLS reverse proxy in front for a public server; see docs/OPERATIONS.md)
+#   sudo ./scripts/runner-firewall.sh       # network policy for job containers (after every reboot)
+#   open http://localhost:8080              (TLS reverse proxy in front for a public server: docs/OPERATIONS.md)
 #
 # Security layout
-#   data    network: db, api, worker. Internal only: Postgres is never published and runners cannot reach it.
-#   runners network: api and runner. The runner executes customer OpenTofu code, so it gets only the API
-#                    address and RUNNER_POOL_SECRET; no database password, no MASTER_KEY, no signing key.
+#   data     internal: db, api, worker. Postgres is never published.
+#   runners  internal: api and the orchestrator.
+#   jobs     bunyaad_jobs 172.29.0.0/24: the API (fixed 172.29.0.2) and one disposable container per run
+#            (172.29.0.128/25). Job containers hold only the API address and a token for their own run.
+#   The orchestrator holds RUNNER_POOL_SECRET and the Docker socket and never runs customer code.
 x-limits: &logging
   logging:
     driver: json-file
@@ -40,7 +43,11 @@ services:
       PORT: "8080"                         # inside the container; PORT in .env only picks the port on your machine
     ports:
       - "${BIND_ADDRESS:-0.0.0.0}:${PORT:-8080}:8080"
-    networks: [data, runners, egress]
+    networks:
+      data: {}
+      runners: {}
+      egress: {}
+      jobs: { ipv4_address: 172.29.0.2 }
     depends_on:
       db: { condition: service_healthy }
     deploy:
@@ -68,34 +75,54 @@ services:
     restart: unless-stopped
     <<: *logging
 
-  runner:
-    # Executes plan/apply/drift runs. Only two settings, on purpose (see the header).
-    build: { context: ., dockerfile: apps/api/Dockerfile, target: runner }
-    image: bunyaad-runner:latest
-    command: ["node", "dist/runner-pool.js"]
+  orchestrator:
+    # Trusted: claims runs with the pool secret and starts one job container per run through the Docker
+    # socket. It runs no customer code; job containers never see the secret or the socket.
+    build: { context: ., dockerfile: apps/api/Dockerfile, target: orchestrator }
+    image: bunyaad-orchestrator:latest
     environment:
       BUNYAAD_URL: http://api:8080
+      JOB_BUNYAAD_URL: http://api:8080
       RUNNER_POOL_SECRET: ${RUNNER_POOL_SECRET:?run scripts/setup-env.sh again to add RUNNER_POOL_SECRET}
-      NODE_ENV: production
-    networks: [runners, egress]
+      JOB_IMAGE: bunyaad-runner:latest
+      JOB_NETWORK: bunyaad_jobs
+      RUNNER_CONCURRENCY: ${RUNNER_CONCURRENCY:-2}
+      RUN_TIMEOUT_MIN: ${RUN_TIMEOUT_MIN:-60}
+      JOB_CPUS: ${JOB_CPUS:-1}
+      JOB_MEMORY: ${JOB_MEMORY:-2g}
+      JOB_PIDS: ${JOB_PIDS:-512}
+      JOB_DISK: ${JOB_DISK:-2g}
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+    networks: [runners]
     depends_on:
       api: { condition: service_started }
-    read_only: true
-    tmpfs: ["/tmp:size=1g,mode=1777"]
-    cap_drop: [ALL]
-    security_opt: ["no-new-privileges:true"]
+      job-image: { condition: service_completed_successfully }
     deploy:
-      replicas: ${RUNNER_REPLICAS:-1}
-      resources: { limits: { cpus: "1", memory: 2g, pids: 512 } }
+      resources: { limits: { cpus: "0.5", memory: 256m } }
     restart: unless-stopped
     <<: *logging
+
+  job-image:
+    # Builds bunyaad-runner:latest, the image of every job container, then exits. Not a running service.
+    build: { context: ., dockerfile: apps/api/Dockerfile, target: runner }
+    image: bunyaad-runner:latest
+    command: ["node", "-e", "0"]
+    network_mode: none
+    restart: "no"
 
 networks:
   data:
     internal: true          # no route out, nothing published: Postgres stays private
   runners:
-    internal: true          # runner <-> api only
+    internal: true          # orchestrator <-> api only
   egress: {}                # internet: cloud APIs, provider registry, GitHub, Paddle
+  jobs:
+    name: bunyaad_jobs        # the orchestrator attaches job containers to this network by name
+    ipam:
+      config:
+        - subnet: 172.29.0.0/24
+          ip_range: 172.29.0.128/25   # job containers; scripts/runner-firewall.sh limits exactly this range
 
 volumes:
   pgdata:

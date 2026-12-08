@@ -14,7 +14,7 @@ Audited `main` at `17cc0de` (8 Dec 2026). Every screen was opened as a new user,
 - **Billing:** Paddle checkout and webhooks with HMAC, a 5-minute window and replay protection. Plan limits are enforced on the server.
 
 ## 2. Incomplete
-- **Approvals happen before the plan.** An approver approves a run before its plan exists, and the apply then runs whatever plan it computes. That plan can include destroys.
+- ~~Approvals happen before the plan.~~ Fixed in PR #5 (reviewed-plan approvals).
 - **The Code tab is read-only.** There is no editor and no sync from code back to the diagram (only paste-import).
 - **Import:** GitHub only, one folder, no `module` expansion. No ZIP or GitLab import.
 - **Environments:** fixed to dev, staging and prod. No custom environments, cloning, comparison or promotion.
@@ -31,13 +31,16 @@ Audited `main` at `17cc0de` (8 Dec 2026). Every screen was opened as a new user,
 ## 4. Unsafe (found → status)
 | Severity | Finding | Status |
 |---|---|---|
-| Critical | Docker Compose ran customer HCL inside the worker (`RUNNER_MODE=local`), next to the database owner password and `MASTER_KEY`. A `data "external"` block could read every tenant. | **Fixed.** A separate runner container with no secrets, plus a network split. |
+| Critical | Docker Compose ran customer HCL inside the worker (`RUNNER_MODE=local`), next to the database owner password and `MASTER_KEY`. A `data "external"` block could read every tenant. | **Fixed (PR #3).** |
+| Critical | The PR #3 fix still ran customer code in the same container as the pool secret, where a same-UID child process can read `/proc/<pid>/environ`. A control test proves this was readable. | **Fixed (PR #5).** A trusted orchestrator starts one disposable container per run, which holds only its own run's token. Verified in real containers by `tests/runner_isolation.py`. |
 | High | Admins could turn off approval for prod. | **Fixed.** The API refuses it. |
-| High | Approval is given before the plan exists (see section 2). | Open: next on the roadmap. |
+| High | Approval was given before the plan existed. | **Fixed (PR #5).** Reviewed-plan approval: the exact plan hash is approved and those bytes are applied. |
 | Medium | Environment PATCH returned the sealed-variables ciphertext. | **Fixed.** |
 | Medium | Fonts loaded from Google, sending visitor IPs to a third party (a GDPR issue). | **Fixed.** Fonts are self-hosted. |
 | Medium | Deploy ran on push even when CI was red, and failed silently without its settings. | **Fixed.** Deploy is gated on CI and lists missing settings. |
-| Medium | RLS is ENABLE, not FORCE (the table owner bypasses it). | Open: roadmap. |
+| Medium | RLS was ENABLE, not FORCE (the table owner bypassed it). | **Fixed (PR #5).** FORCE RLS on every tenant table. Definer functions run as the no-login `bunyaad_definer` role. Superusers still bypass RLS (see OPERATIONS). |
+| High | The AWS runner task used the shared ECS execution role, which can read Bunyaad's secrets. | **Fixed (PR #5).** A runner-only execution role. The task now has a read-only root filesystem, drops all capabilities, and has a stop timeout. Not applied to a real account yet. |
+| Medium | Approvers see a plan summary derived inside the sandbox, so customer code could forge it. | **Fixed (PR #5).** The server reads actions, addresses and prior state from the plan bytes itself (`plan-file.ts`). |
 | Medium | No email verification, so anyone can sign up with any address. | Open. |
 | Low | The audit log has no hash chain. | Open. |
 
@@ -54,3 +57,12 @@ Audited `main` at `17cc0de` (8 Dec 2026). Every screen was opened as a new user,
 
 ## 6. Missing for a commercial SaaS
 A public website with pricing, docs and security pages; a reviewed-plan approval flow; ZIP import; an editable Studio; GDPR export and deletion; email verification; Postgres backups and restore docs; deploy settings in GitHub; and the legal pages' company name, address and support email.
+
+## 7. Remaining risks after PR #5 (honest list)
+- **Docker host trust.** The compose orchestrator holds the Docker socket, which is equivalent to root on the host. It runs no customer code and sits only on the internal `runners` network. A bug in it would still be serious.
+- **The network policy is a host script** (`scripts/runner-firewall.sh`). It must run after every reboot. Without it, a job container can reach host services; the control test proves that.
+- **Containers share the host kernel.** Job containers are not VMs; a kernel exploit would escape them. For hostile multi-tenant workloads, prefer ECS (Fargate micro-VMs) or gVisor/Kata.
+- **A job's own token is readable by its own code.** Customer code can read its run's token, state token and OIDC token (all scoped to that run and environment). It can post fake logs or a failure for its own run. It cannot forge the plan an approver sees: the server parses the plan bytes.
+- **Internet egress is open** (cloud APIs, provider registry). Customer code can send its own run's data anywhere.
+- **AWS changes are written but not applied.** The new runner execution role, read-only root filesystem and dropped capabilities still need `tofu plan`/`apply` in the real account.
+- **Superusers bypass FORCE RLS.** The compose Postgres user is a superuser, so FORCE RLS protects only non-superuser owners. The app runs as `bunyaad_app`, which is never a superuser.

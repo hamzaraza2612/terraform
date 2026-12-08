@@ -204,7 +204,7 @@ CPAGES.deploy = function () {
    <div class="bd scrollx"><table class="tbl"><thead><tr><th>When</th><th>Kind</th><th>Environment</th><th>Version</th><th>Status</th><th>Result</th><th></th></tr></thead><tbody>
    ${CLOUD.runs.map(r => `<tr><td>${when(r.created_at)}</td><td>${esc(r.kind)}</td><td>${esc(r.environment)}</td><td>v${r.version}</td><td><span class="pill ${r.status === 'succeeded' ? 'g' : r.status === 'failed' ? 'h' : 'm'}">${esc(r.status.replace('_', ' '))}</span></td>
      <td>${r.summary ? (r.summary.error ? esc(r.summary.error) : r.kind === 'drift' ? (r.summary.drift ? 'Drift found' : 'No drift') : `+${r.summary.add} ~${r.summary.change} −${r.summary.destroy}`) : '·'}</td>
-     <td><button class="btn sm" data-cl="log" data-id="${r.id}">Logs</button>${r.status === 'needs_approval' ? ` <button class="btn sm pri" data-cl="approve" data-id="${r.id}">Approve</button>` : ''}${['queued', 'needs_approval'].includes(r.status) ? ` <button class="btn sm ghost" data-cl="cancel" data-id="${r.id}">Cancel</button>` : ''}</td></tr>`).join('') || '<tr><td colspan="7" class="muted">No runs yet. Save the design, then press Plan.</td></tr>'}
+     <td><button class="btn sm" data-cl="log" data-id="${r.id}">Logs</button>${r.status === 'needs_approval' ? ` <button class="btn sm pri" data-cl="review" data-id="${r.id}">Review plan</button>` : ''}${['queued', 'needs_approval'].includes(r.status) ? ` <button class="btn sm ghost" data-cl="cancel" data-id="${r.id}">Cancel</button>` : ''}</td></tr>`).join('') || '<tr><td colspan="7" class="muted">No runs yet. Save the design, then press Plan.</td></tr>'}
    </tbody></table>
    ${CLOUD.run ? `<h3 style="margin:16px 0 6px;font-size:14px">Run ${esc(CLOUD.run.kind)} on ${esc(CLOUD.run.environment)} · ${esc(CLOUD.run.status)}</h3><pre class="cl-log" id="runlog">${esc(CLOUD.logs.map(l => l.line).join('\n')) || 'Waiting for a runner…'}</pre>` : ''}
   </div></div></div>`;
@@ -324,7 +324,12 @@ document.addEventListener('click', async e => {
   else if (a === 'pr') { if (isDirty() && !(await saveProject())) return; const r = await act(() => api('POST', projUrl('/pull-requests'), { checks: { high: sevCount('high'), medium: sevCount('med'), low: sevCount('low') } }), 'Pull request opened'); if (r) { CLOUD.prUrl = r.url; render(); } }
   else if (a === 'run') { if (isDirty() && !(await saveProject())) return; const r = await act(() => api('POST', projUrl('/runs'), { environment: b.dataset.env, kind: b.dataset.kind }), b.dataset.kind === 'plan' ? 'Plan queued' : 'Apply requested'); if (r) { await loadRuns(); watchRun(r.run.id); } }
   else if (a === 'log') watchRun(id);
-  else if (a === 'approve') { if (await act(() => api('POST', orgUrl(`/runs/${id}/approve`)), 'Approved')) { await loadRuns(); watchRun(id); } }
+  else if (a === 'review') reviewPlan(id);
+  else if (a === 'approve') {
+    const f = $('rvf'), confirm = f?.querySelector('[name=confirm]')?.value;
+    if (await act(() => api('POST', orgUrl(`/runs/${id}/approve`), { plan_sha256: b.dataset.sha, ...(confirm !== undefined ? { confirm } : {}) }), 'Approved: this exact plan will be applied')) { closeDlg(); await loadRuns(); watchRun(id); }
+  }
+  else if (a === 'reject') { if (await act(() => api('POST', orgUrl(`/runs/${id}/reject`), {}), 'Plan rejected')) { closeDlg(); loadRuns(); } }
   else if (a === 'cancel') { if (await act(() => api('POST', orgUrl(`/runs/${id}/cancel`)), 'Canceled')) loadRuns(); }
   else if (a === 'runs-refresh') loadRuns();
   else if (a === 'var-add') {
@@ -349,3 +354,26 @@ document.addEventListener('change', async e => {
 document.addEventListener('toggle', e => { const d = e.target; if (d.dataset?.det) { CLOUD.openDet = CLOUD.openDet || new Set(); d.open ? CLOUD.openDet.add(d.dataset.det) : CLOUD.openDet.delete(d.dataset.det); } }, true);
 document.addEventListener('keydown', e => { if (CLOUD.on && CLOUD.project && (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') { e.preventDefault(); saveProject(); } });
 window.addEventListener('beforeunload', e => { if (CLOUD.on && isDirty()) { e.preventDefault(); e.returnValue = ''; } });
+
+// ---------- reviewed-plan approval: what the approver sees is read by the server from the exact plan file
+const ACT = { create: ['+', 'dn', 'create'], update: ['~', '', 'update in place'], replace: ['±', 'up', 'replace (destroy, then create)'], delete: ['−', 'up', 'destroy'], forget: ['·', '', 'forget'] };
+async function reviewPlan(id) {
+  const r = await act(() => api('GET', orgUrl(`/runs/${id}`)));
+  if (!r) return;
+  const run = r.run, P = run.plan_summary || { counts: {}, changes: [], warnings: [] }, c = P.counts || {};
+  const destructive = (c.delete || 0) + (c.replace || 0) > 0, prodConfirm = destructive && run.environment === 'prod';
+  const mine = run.requested_by_id === CLOUD.me?.user?.id;
+  const cost = P.cost && P.cost.after != null ? `${money(P.cost.after)}/mo${P.cost.before != null ? ` (${P.cost.after >= P.cost.before ? '+' : '−'}${money(Math.abs(P.cost.after - P.cost.before))} vs last apply)` : ''} · ${esc(P.cost.basis)}` : 'No reliable estimate';
+  openDlg(`Review plan · ${run.kind} to ${run.environment}`, `<div class="mb" id="rvf">
+    <p class="muted" style="margin-top:0">Version ${run.version} · requested by ${esc(run.requested_by || 'unknown')} · expires ${when(run.plan_expires_at)}<br>
+      Plan <span class="mono">${esc((run.plan_sha256 || '').slice(0, 16))}…</span> — read by Bunyaad from the plan file that will be applied, byte for byte.</p>
+    <div class="grid g4" style="margin:10px 0">${['create', 'update', 'replace', 'delete'].map(k => `<div class="card kpi" style="padding:10px"><div class="l">${ACT[k][2].split(' (')[0]}</div><div class="v ${c[k] ? ACT[k][1] : ''}">${c[k] || 0}</div></div>`).join('')}</div>
+    ${(P.warnings || []).length ? `<div class="banner warn" style="margin-bottom:10px"><b>Before you approve</b><ul style="margin:6px 0 0;padding-left:18px">${P.warnings.slice(0, 12).map(w => `<li>${esc(w.text)}</li>`).join('')}</ul></div>` : ''}
+    <p style="margin:6px 0"><b>Monthly cost:</b> ${cost}</p>
+    <div class="list" style="max-height:260px;overflow:auto;border:1px solid var(--line);border-radius:8px">${(P.changes || []).map(x => `<div class="li" style="grid-template-columns:22px minmax(0,1fr) auto"><b class="${ACT[x.action]?.[1] || ''}" style="text-align:center">${ACT[x.action]?.[0] || '?'}</b><p class="mono" style="margin:0;font-size:12.5px">${esc(x.address)}</p><small class="muted">${ACT[x.action]?.[2] || esc(x.action)}</small></div>`).join('')}
+      ${P.total_changes > (P.changes || []).length ? `<p class="muted" style="padding:8px">…and ${P.total_changes - P.changes.length} more</p>` : ''}</div>
+    ${prodConfirm ? `<div class="field" style="margin-top:12px"><label for="rv-confirm">This destroys or replaces production resources. Type the project name <b>${esc(CLOUD.project?.name || '')}</b> to confirm</label><input class="inp" id="rv-confirm" name="confirm" autocomplete="off"></div>` : ''}
+    ${mine ? '<p class="muted" style="font-size:12px">You requested this change. If your workspace has another admin, they must approve it.</p>' : ''}
+    <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:14px"><button class="btn" data-cl="reject" data-id="${run.id}">Reject</button>
+      <button class="btn pri" data-cl="approve" data-id="${run.id}" data-sha="${esc(run.plan_sha256 || '')}">Approve this plan</button></div></div>`);
+}

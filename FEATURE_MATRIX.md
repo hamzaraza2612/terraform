@@ -26,7 +26,7 @@ Each status is backed by the evidence listed next to it.
 | Orgs | Organization settings page | Partial | Name only, via the account menu |
 | Orgs | GDPR export / deletion | Missing | Roadmap |
 | Tenancy | RLS on every org table | Verified | api.test "every table…" |
-| Tenancy | FORCE RLS; refuse queries with no tenant | Missing | Roadmap |
+| Tenancy | FORCE RLS; no tenant context means no rows; definer functions as a no-login role | Verified | api.test "database: FORCE RLS…", "database: tenant A…" (empty result, not an error) |
 | Designer | 5 clouds, palette, drag, connect, inspector | Verified | qa5, qa_conn, e2e |
 | Designer | Zones layout ("Tidy"), changes view | Improve | Unreadable at 1280/1440; no network view |
 | Designer | Undo | Verified | qa |
@@ -52,11 +52,13 @@ Each status is backed by the evidence listed next to it.
 | Security | Policy checks + one-click fixes | Verified | qa, qa5 |
 | Security | Compliance scorecard | UI only | Sample mapping; hidden in the SaaS |
 | Runs | Plan / apply / destroy / drift with OpenTofu | Verified | api.test (real tofu) |
-| Runs | Approval before apply, four-eyes | Verified | api.test |
-| Runs | Approve a reviewed plan, then apply that same plan | Missing | Approval is given before the plan exists. **Next.** |
+| Runs | Four-eyes approval | Verified | api.test "business plan…", "reviewed plans…" |
+| Runs | Approve one exact plan (hash); apply those bytes; invalidated by design/state change or expiry; prod destroy confirmation | Verified | api.test "reviewed plans…", "plan file…", "concurrent applies…", "runner termination…" |
+| Runs | Plan review screen | Verified by hand | Screenshots light/dark; no browser test yet |
 | Runs | Production approval cannot be turned off | Verified | api.test "production protection" |
 | Runs | Cancel (waiting runs), timeouts, reaper | Verified | api.test |
-| Runs | Isolated runner (pool / ECS), no secrets | Verified | api.test "pool runner" |
+| Runs | Compose: orchestrator + disposable job container per run | Verified | tests/runner_isolation.py (39 checks in real containers, with controls); `docker compose build` not run here (registry blocked) |
+| Runs | AWS: one Fargate task per run, runner-only execution role | Not prod-ready | Code reviewed and `tofu fmt` clean; not applied to an AWS account |
 | Runs | Self-hosted agent | Verified | api.test |
 | Runs | Cloud access via OIDC (no stored keys) | Credentials | Customer sets up a role or federation |
 | Git | GitHub pull request with generated files | Verified | api.test (mocked GitHub) |
@@ -65,6 +67,6 @@ Each status is backed by the evidence listed next to it.
 | Billing | Paddle checkout, portal, webhooks | Credentials | Verified with signed test events |
 | Modules | Private module registry | UI only | Hidden in the SaaS; roadmap |
 | Public site | Home, features, pricing, docs, security pages | Missing | Visitors see only sign-in |
-| Ops | Docker Compose (db, api, worker, isolated runner) | Improve | `compose config` valid; needs a run on a Docker host; no backup job |
+| Ops | Docker Compose (db, api, worker, orchestrator) | Improve | `compose config` valid; needs a run on a Docker host; no backup job |
 | Ops | AWS deploy via GitHub Actions | Credentials | Repo variables are not set; deploy now skips and lists them |
 | Ops | Legal pages | Not prod-ready | Placeholders for company name, address, email |

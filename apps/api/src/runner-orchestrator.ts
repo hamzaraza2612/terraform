@@ -1,0 +1,111 @@
+// Trusted runner orchestrator for Docker Compose / self-hosted Bunyaad.
+//
+// It holds RUNNER_POOL_SECRET and the Docker socket, and it never runs customer code. For every run it
+// claims, it starts one disposable job container that gets only the API address and a token valid for
+// that single run. The job container is non-root, read-only, capability-free, resource-bounded, has no
+// Docker socket, sits on its own network and is removed when the run ends.
+//   BUNYAAD_URL=http://api:8080 RUNNER_POOL_SECRET=... JOB_IMAGE=bunyaad-runner:latest JOB_NETWORK=bunyaad_jobs node dist/runner-orchestrator.js
+import { spawn } from 'node:child_process';
+import { hostname } from 'node:os';
+import { fileURLToPath } from 'node:url';
+
+export interface JobLimits { cpus: string; memory: string; pids: number; tmpfs: string; timeoutMin: number; graceMin?: number }
+export interface OrchestratorConfig {
+  apiUrl: string;            // where the orchestrator claims runs
+  jobApiUrl: string;         // where job containers reach the API (on the job network)
+  secret: string;
+  image: string;
+  network: string;
+  name: string;
+  limits: JobLimits;
+  docker?: string;
+}
+
+/** The exact `docker run` arguments for one job. The token is passed by name only (-e NAME), never in argv. */
+export function jobArgs(c: OrchestratorConfig, runId: string): string[] {
+  return ['run', '--rm', '--name', `bny-run-${runId.slice(0, 8)}-${Date.now().toString(36)}`,
+    '--label', 'bunyaad.role=job', '--label', `bunyaad.run=${runId}`,
+    '--user', '1000:1000', '--read-only',
+    '--tmpfs', `/tmp:rw,nosuid,nodev,size=${c.limits.tmpfs},mode=1777`,
+    '--cap-drop', 'ALL', '--security-opt', 'no-new-privileges:true',
+    '--pids-limit', String(c.limits.pids), '--memory', c.limits.memory, '--memory-swap', c.limits.memory, '--cpus', c.limits.cpus,
+    '--network', c.network, '--stop-timeout', '30',
+    '-e', 'BUNYAAD_URL', '-e', 'BUNYAAD_RUN_TOKEN', '-e', `RUN_TIMEOUT_MIN=${c.limits.timeoutMin}`, '-e', 'HOME=/tmp',
+    c.image, 'node', 'dist/runner-task.js'];
+}
+
+/** Environment of the docker CLI process that starts a job: nothing of the orchestrator's own. */
+export function jobEnv(c: OrchestratorConfig, token: string): Record<string, string> {
+  return { PATH: process.env.PATH ?? '/usr/bin:/bin', ...(process.env.DOCKER_HOST ? { DOCKER_HOST: process.env.DOCKER_HOST } : {}),
+    BUNYAAD_URL: c.jobApiUrl, BUNYAAD_RUN_TOKEN: token };
+}
+
+function docker(c: OrchestratorConfig, args: string[], env?: Record<string, string>, timeoutMs = 0): Promise<{ code: number; out: string; timedOut: boolean }> {
+  return new Promise(res => {
+    const p = spawn(c.docker ?? 'docker', args, { env: env ?? { PATH: process.env.PATH ?? '/usr/bin:/bin', ...(process.env.DOCKER_HOST ? { DOCKER_HOST: process.env.DOCKER_HOST } : {}) }, stdio: ['ignore', 'pipe', 'pipe'] });
+    let out = '', timedOut = false;
+    p.stdout.on('data', d => { out += d; }); p.stderr.on('data', d => { out += d; });
+    const t = timeoutMs ? setTimeout(() => { timedOut = true; p.kill('SIGKILL'); }, timeoutMs) : null;
+    p.on('error', e => { out += e.message; });
+    p.on('close', code => { if (t) clearTimeout(t); res({ code: code ?? 1, out, timedOut }); });
+  });
+}
+
+async function api(c: OrchestratorConfig, path: string, auth: string, body?: object) {
+  return fetch(`${c.apiUrl.replace(/\/$/, '')}${path}`, { method: body ? 'POST' : 'GET',
+    headers: { authorization: `Bearer ${auth}`, ...(body ? { 'content-type': 'application/json' } : {}) }, body: body ? JSON.stringify(body) : undefined });
+}
+
+/** Claim one run and execute it in a disposable container. Returns false when nothing was queued. */
+export async function claimAndLaunch(c: OrchestratorConfig): Promise<boolean> {
+  const r = await api(c, '/api/runner/claim', c.secret, { name: c.name });
+  if (r.status === 204) return false;
+  if (!r.ok) throw new Error(`claim failed: ${r.status}`);
+  const { token } = await r.json() as { token: string };
+  const runId = JSON.parse(Buffer.from(token.split('.')[1], 'base64url').toString()).sub as string;
+  const args = jobArgs(c, runId);
+  const name = args[args.indexOf('--name') + 1];
+  const res = await docker(c, args, jobEnv(c, token), (c.limits.timeoutMin + (c.limits.graceMin ?? 2)) * 60e3);
+  if (res.timedOut) await docker(c, ['rm', '-f', name]);   // past the deadline: stop and remove the container
+  // If the job did not report (crash, OOM, timeout, killed), fail the run with what we know.
+  const still = await api(c, '/api/runner/job', token);
+  if (still.status === 200) {
+    const error = res.timedOut ? 'run timed out' : res.code === 137 ? 'runner was killed (out of memory?)' : `runner exited without reporting (exit code ${res.code})`;
+    await api(c, '/api/runner/logs', token, { lines: [`Job container ended: ${error}.`, ...res.out.split('\n').slice(-20).filter(Boolean)] }).catch(() => {});
+    await api(c, '/api/runner/finish', token, { ok: false, exitCode: res.code || 1, summary: { add: 0, change: 0, destroy: 0, error } });
+  }
+  return true;
+}
+
+export function configFromEnv(): OrchestratorConfig {
+  const e = process.env;
+  return {
+    apiUrl: e.BUNYAAD_URL ?? '', jobApiUrl: e.JOB_BUNYAAD_URL ?? e.BUNYAAD_URL ?? '', secret: e.RUNNER_POOL_SECRET ?? '',
+    image: e.JOB_IMAGE ?? 'bunyaad-runner:latest', network: e.JOB_NETWORK ?? 'bunyaad_jobs',
+    name: (e.RUNNER_NAME ?? hostname()).replace(/[^\w.-]/g, '-').slice(0, 80),
+    limits: { cpus: e.JOB_CPUS ?? '1', memory: e.JOB_MEMORY ?? '2g', pids: Number(e.JOB_PIDS ?? 512), tmpfs: e.JOB_DISK ?? '2g',
+      timeoutMin: Number(e.RUN_TIMEOUT_MIN ?? 60) },
+  };
+}
+
+async function main() {
+  const c = configFromEnv();
+  if (!c.apiUrl || c.secret.length < 24) { console.error('Set BUNYAAD_URL and RUNNER_POOL_SECRET (24+ characters)'); process.exit(1); }
+  const slots = Math.max(1, Number(process.env.RUNNER_CONCURRENCY ?? 2));
+  let active = 0, stop = false;
+  for (const s of ['SIGTERM', 'SIGINT']) process.on(s, () => { stop = true; });
+  console.log(`orchestrator ${c.name}: up to ${slots} job containers on network ${c.network}, image ${c.image}`);
+  while (!stop) {
+    if (active >= slots) { await new Promise(r => setTimeout(r, 1000)); continue; }
+    try {
+      active++;
+      const started = claimAndLaunch(c).catch(e => { console.error((e as Error).message); return false; }).finally(() => { active--; });
+      // claimAndLaunch resolves when the job ends; check quickly whether there was anything to do
+      const nothing = await Promise.race([started.then(x => !x), new Promise<boolean>(r => setTimeout(() => r(false), 1500))]);
+      if (nothing) await new Promise(r => setTimeout(r, 3000));
+    } catch (e) { console.error((e as Error).message); await new Promise(r => setTimeout(r, 5000)); }
+  }
+  console.log('orchestrator stopping; running job containers finish on their own and report back');
+}
+
+if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) main();

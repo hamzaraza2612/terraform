@@ -208,9 +208,14 @@ test('runs: plan limits, approvals, real OpenTofu apply with encrypted state', a
   assert.deepEqual(r.body.run.summary, { add: 1, change: 0, destroy: 0 });
 
   await paddleEvent(u.org, 'active', 'pri_team_m');
-  // dev apply runs straight away
+  // dev apply: plan first, auto-approved (dev needs no approval), then that exact plan is applied
   const ap = await u.c.post(`${base}/runs`, { environment: 'dev', kind: 'apply' });
   assert.equal(ap.status, 200, JSON.stringify(ap.body));
+  await runOnce();
+  r = await u.c.get(`/api/orgs/${u.org}/runs/${ap.body.run.id}`);
+  assert.equal(r.body.run.status, 'queued', r.body.logs.map((l: any) => l.line).join('\n'));
+  assert.equal(r.body.run.phase, 'apply');
+  assert.equal(r.body.run.approval, 'auto');
   await runOnce();
   r = await u.c.get(`/api/orgs/${u.org}/runs/${ap.body.run.id}`);
   assert.equal(r.body.run.status, 'succeeded', r.body.logs.map((l: any) => l.line).join('\n'));
@@ -225,11 +230,15 @@ test('runs: plan limits, approvals, real OpenTofu apply with encrypted state', a
   r = await u.c.get(`/api/orgs/${u.org}/runs/${p2.body.run.id}`);
   assert.deepEqual(r.body.run.summary, { add: 0, change: 0, destroy: 0 });
 
-  // prod apply waits for approval; sole admin may approve
+  // prod apply: a plan is made, then it waits for approval of that plan; sole admin may approve
   const prod = await u.c.post(`${base}/runs`, { environment: 'prod', kind: 'apply' });
-  assert.equal(prod.body.run.status, 'needs_approval');
+  assert.equal(prod.body.run.status, 'queued');
+  await runOnce();
+  r = await u.c.get(`/api/orgs/${u.org}/runs/${prod.body.run.id}`);
+  assert.equal(r.body.run.status, 'needs_approval');
+  assert.deepEqual(r.body.run.plan_summary.counts, { create: 1, update: 0, replace: 0, delete: 0 });
   assert.equal(await runOnce(), false);
-  assert.equal((await u.c.post(`/api/orgs/${u.org}/runs/${prod.body.run.id}/approve`)).status, 200);
+  assert.equal((await u.c.post(`/api/orgs/${u.org}/runs/${prod.body.run.id}/approve`, { plan_sha256: r.body.run.plan_sha256 })).status, 200);
   await runOnce();
   r = await u.c.get(`/api/orgs/${u.org}/runs/${prod.body.run.id}`);
   assert.equal(r.body.run.status, 'succeeded');
@@ -381,9 +390,16 @@ test('business plan: drift checks, self-hosted agent, four-eyes approval', async
   await a2.post('/api/auth/signup', { email: 'admin2@example.com', password: 'second admin pw' });
   await a2.post('/api/invites/accept', { token: tok });
   const ap = await u.c.post(`${base}/runs`, { environment: 'prod', kind: 'apply' });
-  assert.equal(ap.body.run.status, 'needs_approval');
-  assert.equal((await u.c.post(`/api/orgs/${u.org}/runs/${ap.body.run.id}/approve`)).status, 403);
-  assert.equal((await a2.post(`/api/orgs/${u.org}/runs/${ap.body.run.id}/approve`)).status, 200);
+  // the agent makes the plan and hands back the plan file; the server reads it
+  const pj = (await agent('/api/agent/jobs/next', { name: 'box1' })).json().job;
+  assert.equal(pj.phase, 'plan');
+  const pres = await execute(pj, { mode: 'local', image: '', tofuBin: 'tofu', workRoot: '/tmp/bunyaad-agent-test', timeoutMin: 5 }, () => {});
+  assert.ok(pres.plan);
+  assert.equal((await agent(`/api/agent/runs/${pj.run_id}/plan`, { name: 'box1', plan: pres.plan!.toString('base64') })).statusCode, 200);
+  const waiting = (await u.c.get(`/api/orgs/${u.org}/runs/${ap.body.run.id}`)).body.run;
+  assert.equal(waiting.status, 'needs_approval');
+  assert.equal((await u.c.post(`/api/orgs/${u.org}/runs/${ap.body.run.id}/approve`, { plan_sha256: waiting.plan_sha256 })).status, 403);
+  assert.equal((await a2.post(`/api/orgs/${u.org}/runs/${ap.body.run.id}/approve`, { plan_sha256: waiting.plan_sha256 })).status, 200);
   assert.equal((await u.c.get(`/api/orgs/${u.org}/audit?format=csv`)).status, 200);
 });
 
@@ -466,31 +482,42 @@ test('every table with org_id is behind row-level security; billing events are i
   assert.equal((await appPool.query(`SELECT * FROM billing_events`)).rowCount, 0);
 });
 
-test('pool runner: holds only the pool secret, gets a one-run token, worker refuses local runs in production', async () => {
-  const { claimAndRun } = await import('../src/runner-pool.js');
+test('runner orchestrator: holds the pool secret; each job gets only a one-run token; worker never runs customer code', async () => {
+  const { jobArgs, jobEnv, configFromEnv } = await import('../src/runner-orchestrator.js');
+  const { runWithToken } = await import('../src/runner-task.js');
   const { localRunBlocked } = await import('../src/worker.js');
-  const claim = (secret: string) => app.inject({ method: 'POST', url: '/api/runner/claim', payload: { name: 'pool-1' },
+  const claim = (secret: string) => app.inject({ method: 'POST', url: '/api/runner/claim', payload: { name: 'orch-1' },
     headers: { authorization: `Bearer ${secret}`, 'content-type': 'application/json' } });
   assert.equal((await claim('wrong-secret-of-the-same-length-xx')).statusCode, 401);
   assert.equal((await app.inject({ method: 'POST', url: '/api/runner/claim', payload: { name: 'x' } })).statusCode, 401);
-  const base = `http://127.0.0.1:${PORT}`, secret = process.env.RUNNER_POOL_SECRET!;
-  assert.equal(await claimAndRun(base, secret, 'pool-1', { workRoot: '/tmp/bunyaad-pool-test' }), false);   // nothing queued
+  const secret = process.env.RUNNER_POOL_SECRET!;
   const u = await signup('pool@example.com');
   const pid = (await u.c.post(`/api/orgs/${u.org}/projects`, { name: 'pool', cloud: 'aws' })).body.project.id;
   const pbase = `/api/orgs/${u.org}/projects/${pid}`;
   await u.c.post(`${pbase}/versions`, { graph: { nodes: [{}] }, files: FILES, base_version: 0 });
   const run = (await u.c.post(`${pbase}/runs`, { environment: 'dev', kind: 'plan' })).body.run;
-  assert.equal(await claimAndRun(base, secret, 'pool-1', { workRoot: '/tmp/bunyaad-pool-test' }), true);
-  const done = (await u.c.get(`/api/orgs/${u.org}/runs/${run.id}`)).body.run;
-  assert.equal(done.status, 'succeeded');
-  assert.equal(done.claimed_by ?? 'pool:pool-1', 'pool:pool-1');
+  const c = await claim(secret);
+  assert.equal(c.statusCode, 200);
+  const token = c.json().token as string;
+  // what the orchestrator hands a job container: API address + one-run token, nothing else
+  const cfg = { ...configFromEnv(), apiUrl: 'http://api:8080', jobApiUrl: 'http://api:8080', secret };
+  const args = jobArgs(cfg, run.id), env = jobEnv(cfg, token);
+  assert.ok(!args.join(' ').includes(secret) && !args.join(' ').includes(token), 'no secret or token in docker argv');
+  assert.ok(!Object.values(env).includes(secret), 'pool secret never reaches the job');
+  assert.deepEqual(Object.keys(env).filter(k => !['PATH', 'DOCKER_HOST'].includes(k)).sort(), ['BUNYAAD_RUN_TOKEN', 'BUNYAAD_URL']);
+  for (const f of ['--read-only', '--cap-drop', 'no-new-privileges:true', '--pids-limit', '--memory', '--cpus', '--network', '--rm'])
+    assert.ok(args.includes(f) || args.some(a => a.startsWith(f)), `job container uses ${f}`);
+  assert.equal(args[args.indexOf('--user') + 1], '1000:1000');
+  assert.ok(!args.some(a => a.includes('docker.sock')), 'no Docker socket in the job');
+  // the job (runner-task) completes the run with the token alone
+  const res = await runWithToken(`http://127.0.0.1:${PORT}`, token, { workRoot: '/tmp/bunyaad-pool-test' });
+  assert.equal(res.ok, true);
+  assert.equal((await u.c.get(`/api/orgs/${u.org}/runs/${run.id}`)).body.run.status, 'succeeded');
   // the worker itself never executes customer code in pool mode, nor in local mode in production
   assert.ok(localRunBlocked('pool', true));
   assert.match(localRunBlocked('local', false) ?? '', /refused in production/);
   assert.equal(localRunBlocked('local', true), null);
-  assert.equal(localRunBlocked('ecs', false), null);
 });
-
 test('production protection: prod approval cannot be switched off; environment responses never carry sealed data', async () => {
   const u = await signup('prodguard@example.com');
   const pid = (await u.c.post(`/api/orgs/${u.org}/projects`, { name: 'guard', cloud: 'aws' })).body.project.id;
@@ -504,4 +531,288 @@ test('production protection: prod approval cannot be switched off; environment r
   assert.equal(on.status, 200);
   assert.equal(on.body.environment.requires_approval, true);
   assert.ok(!('variables_sealed' in on.body.environment) && !('state_lock' in on.body.environment));
+});
+
+// ---------------------------------------------------------------- reviewed-plan approvals
+async function teamProject(email: string, name: string, files = FILES) {
+  const u = await signup(email);
+  await paddleEvent(u.org, 'active', 'pri_team_m');
+  const pid = (await u.c.post(`/api/orgs/${u.org}/projects`, { name, cloud: 'aws' })).body.project.id;
+  const base = `/api/orgs/${u.org}/projects/${pid}`;
+  await u.c.post(`${base}/versions`, { graph: { nodes: [{}] }, files, base_version: 0 });
+  const run = async (environment: string, kind = 'apply') => (await u.c.post(`${base}/runs`, { environment, kind })).body.run.id as string;
+  const get = async (id: string) => (await u.c.get(`/api/orgs/${u.org}/runs/${id}`)).body;
+  const approve = (id: string, body: any) => u.c.post(`/api/orgs/${u.org}/runs/${id}/approve`, body);
+  return { u, pid, base, run, get, approve };
+}
+
+test('plan file: the server reads actions and prior state from the exact bytes, plain and encrypted', async () => {
+  const { inspectPlan } = await import('../src/plan-file.js');
+  const { mkdtempSync, writeFileSync, readFileSync } = await import('node:fs');
+  const dir = mkdtempSync('/tmp/bny-plan-');
+  writeFileSync(`${dir}/main.tf`, `variable "v" { default = "a" }
+resource "terraform_data" "keep" { input = "same" }
+resource "terraform_data" "upd" { input = var.v }
+resource "terraform_data" "repl" { triggers_replace = [var.v] }
+resource "terraform_data" "gone" { count = var.v == "a" ? 1 : 0 }
+resource "terraform_data" "new" { count = var.v == "a" ? 0 : 1 }
+`);
+  execSync('tofu init -input=false && tofu apply -auto-approve -input=false && tofu plan -var v=b -out=p.plan -input=false', { cwd: dir, stdio: 'ignore' });
+  const bytes = readFileSync(`${dir}/p.plan`);
+  const info = inspectPlan(bytes);
+  const shown = JSON.parse(execSync('tofu show -json p.plan', { cwd: dir }).toString());
+  const want = Object.fromEntries(shown.resource_changes.filter((r: any) => !['no-op', 'read'].includes(r.change.actions.join())).map((r: any) =>
+    [r.address, r.change.actions.length === 2 ? 'replace' : r.change.actions[0]]));
+  assert.deepEqual(Object.fromEntries(info.changes.map(c => [c.address, c.action])), want);
+  assert.deepEqual(info.counts, { create: 1, update: 1, replace: 1, delete: 1 });
+  const st = JSON.parse(readFileSync(`${dir}/terraform.tfstate`, 'utf8'));
+  assert.deepEqual(info.prior, { lineage: st.lineage, serial: st.serial });
+  assert.equal(info.sha256, (await import('node:crypto')).createHash('sha256').update(bytes).digest('hex'));
+
+  const enc = mkdtempSync('/tmp/bny-plan-enc-');
+  writeFileSync(`${enc}/main.tf`, `variable "state_passphrase" { sensitive = true }
+terraform {
+  encryption {
+    key_provider "pbkdf2" "state" { passphrase = var.state_passphrase }
+    method "aes_gcm" "state" { keys = key_provider.pbkdf2.state }
+    state { method = method.aes_gcm.state }
+    plan { method = method.aes_gcm.state }
+  }
+}
+resource "terraform_data" "a" { input = "x" }
+`);
+  execSync('tofu init -input=false && tofu plan -out=e.plan -input=false', { cwd: enc, stdio: 'ignore', env: { ...process.env, TF_VAR_state_passphrase: 'a-long-test-passphrase-123456' } });
+  const eb = readFileSync(`${enc}/e.plan`);
+  assert.deepEqual(inspectPlan(eb, 'a-long-test-passphrase-123456').counts, { create: 1, update: 0, replace: 0, delete: 0 });
+  assert.throws(() => inspectPlan(eb, 'wrong passphrase'));
+});
+
+test('reviewed plans: exact hash approval, saved-plan apply, invalidation, expiry, reject, destroy confirmation, audit', async () => {
+  const { ownerPool: op } = await import('../src/db.js');
+  const { seal } = await import('../src/crypto.js');
+  const P = await teamProject('review@example.com', 'review');
+  const { u, base } = P;
+
+  // 1. request -> real plan -> waiting for approval of that plan
+  const id = await P.run('prod');
+  assert.equal(await runOnce(), true);
+  let x = await P.get(id);
+  assert.equal(x.run.status, 'needs_approval', x.logs.map((l: any) => l.line).join('\n'));
+  assert.match(x.run.plan_sha256, /^[0-9a-f]{64}$/);
+  assert.deepEqual(x.run.plan_summary.changes, [{ address: 'terraform_data.web', action: 'create' }]);
+  assert.ok(new Date(x.run.plan_expires_at) > new Date());
+  assert.ok(!('plan_sealed' in x.run), 'plan bytes are never sent to the browser');
+  assert.ok(x.logs.some((l: any) => /Nothing is applied until this exact plan is approved/.test(l.line)));
+  assert.equal(await runOnce(), false, 'nothing runs while waiting for approval');
+
+  // 2. approving another hash, or approving twice at once, does nothing harmful
+  assert.equal((await P.approve(id, { plan_sha256: 'f'.repeat(64) })).body.error, 'plan_changed');
+  const [a1, a2] = await Promise.all([P.approve(id, { plan_sha256: x.run.plan_sha256 }), P.approve(id, { plan_sha256: x.run.plan_sha256 })]);
+  assert.deepEqual([a1.status, a2.status].sort(), [200, 409]);
+
+  // 3. the apply uses the stored plan bytes and verifies their hash; no new plan is made
+  assert.equal(await runOnce(), true);
+  x = await P.get(id);
+  assert.equal(x.run.status, 'succeeded', x.logs.map((l: any) => l.line).join('\n'));
+  const lines = x.logs.map((l: any) => l.line).join('\n');
+  assert.match(lines, new RegExp(`approved plan ${x.run.plan_sha256.slice(0, 12)}`));
+  assert.equal((lines.match(/\$ tofu plan/g) ?? []).length, 1, 'exactly one plan: the reviewed one');
+  assert.deepEqual(x.run.summary, { add: 1, change: 0, destroy: 0 });
+
+  // 4. tampered plan bytes are refused by the runner (hash checked against the approved hash)
+  const t = await P.run('prod');
+  await runOnce();
+  let tx = await P.get(t);
+  if (tx.run.status === 'succeeded') {                       // no changes: make one so a plan is needed
+    await u.c.post(`${base}/versions`, { graph: { nodes: [{}] }, files: { 'main.tf': FILES['main.tf'].replace('hello', 'hello2') }, base_version: 1 });
+  }
+  const t2 = tx.run.status === 'succeeded' ? await P.run('prod') : t;
+  if (t2 !== t) await runOnce();
+  tx = await P.get(t2);
+  assert.equal(tx.run.status, 'needs_approval');
+  assert.equal((await P.approve(t2, { plan_sha256: tx.run.plan_sha256 })).status, 200);
+  const org = u.org;
+  await op.query('UPDATE runs SET plan_sealed = $2 WHERE id = $1', [t2, seal(org, Buffer.from('not the approved plan'))]);
+  await runOnce();
+  tx = await P.get(t2);
+  assert.equal(tx.run.status, 'failed');
+  assert.equal(tx.run.summary.error, 'plan hash mismatch');
+
+  // 5. a design change after the plan invalidates it
+  const d = await P.run('prod');
+  await runOnce();
+  const dv = (await P.get(d)).run;
+  assert.equal(dv.status, 'needs_approval');
+  const latest = (await u.c.get(base)).body.latest.version;
+  await u.c.post(`${base}/versions`, { graph: { nodes: [{}] }, files: { 'main.tf': FILES['main.tf'].replace('hello', 'hello3') }, base_version: latest });
+  const inv = await P.approve(d, { plan_sha256: dv.plan_sha256 });
+  assert.equal(inv.status, 409); assert.equal(inv.body.error, 'plan_invalid'); assert.match(inv.body.message, /design changed/);
+  assert.equal((await P.get(d)).run.status, 'expired');
+
+  // 6. a state change after approval (before the apply) fails the run instead of applying
+  const s1 = await P.run('prod');
+  await runOnce();
+  const sv = (await P.get(s1)).run;
+  assert.equal((await P.approve(s1, { plan_sha256: sv.plan_sha256 })).status, 200);
+  const env = (await op.query(`SELECT environment_id FROM runs WHERE id = $1`, [s1])).rows[0].environment_id;
+  const last = (await op.query(`SELECT * FROM state_versions WHERE environment_id = $1 ORDER BY created_at DESC LIMIT 1`, [env])).rows[0];
+  const { unseal } = await import('../src/crypto.js');
+  const bumped = JSON.parse(unseal(org, last.sealed).toString()); bumped.serial += 1;    // someone else wrote the state
+  await op.query(`INSERT INTO state_versions (org_id, environment_id, serial, lineage, sealed) VALUES ($1,$2,$3,$4,$5)`,
+    [org, env, bumped.serial, bumped.lineage, seal(org, JSON.stringify(bumped))]);
+  await runOnce();
+  const sf = (await P.get(s1)).run;
+  assert.equal(sf.status, 'failed'); assert.match(sf.summary.error, /state changed/);
+
+  // 7. expiry
+  const e1 = await P.run('prod');
+  await runOnce();
+  const ev = (await P.get(e1)).run;
+  await op.query(`UPDATE runs SET plan_expires_at = now() - interval '1 minute' WHERE id = $1`, [e1]);
+  const ex = await P.approve(e1, { plan_sha256: ev.plan_sha256 });
+  assert.equal(ex.status, 409); assert.match(ex.body.message, /expired/);
+
+  // 8. reject
+  const r1 = await P.run('prod');
+  await runOnce();
+  const rv = (await P.get(r1)).run;
+  assert.equal((await u.c.post(`/api/orgs/${org}/runs/${r1}/reject`, { reason: 'not now' })).status, 200);
+  assert.equal((await P.get(r1)).run.status, 'rejected');
+  assert.equal((await P.approve(r1, { plan_sha256: rv.plan_sha256 })).status, 409);
+
+  // 9. production destroy needs the project name typed in
+  const k = await P.run('prod', 'destroy');
+  await runOnce();
+  const kv = (await P.get(k)).run;
+  assert.equal(kv.status, 'needs_approval');
+  assert.ok(kv.plan_summary.counts.delete >= 1);
+  assert.ok(kv.plan_summary.warnings.some((w: any) => /destroyed/.test(w.text)));
+  const noConfirm = await P.approve(k, { plan_sha256: kv.plan_sha256 });
+  assert.equal(noConfirm.status, 400); assert.equal(noConfirm.body.error, 'confirm_destroy');
+  assert.equal((await P.approve(k, { plan_sha256: kv.plan_sha256, confirm: 'wrong' })).status, 400);
+  assert.equal((await P.approve(k, { plan_sha256: kv.plan_sha256, confirm: 'review' })).status, 200);
+  await runOnce();
+  const kd = (await P.get(k)).run;
+  assert.equal(kd.status, 'succeeded'); assert.equal(kd.destroy_confirmed, true);
+
+  // 10. every step is in the audit log, attributed, and without secrets
+  const acts = (await op.query(`SELECT action, actor_kind, meta FROM audit_log WHERE org_id = $1 ORDER BY id`, [org])).rows;
+  const names = acts.map((a: any) => a.action);
+  for (const n of ['run.apply', 'run.plan_ready', 'run.approve', 'run.apply_started', 'run.succeeded', 'run.failed', 'run.plan_invalidated', 'run.reject', 'run.destroy'])
+    assert.ok(names.includes(n), `audit has ${n}`);
+  const approveRow = acts.find((a: any) => a.action === 'run.approve');
+  assert.equal(approveRow.actor_kind, 'session'); assert.match(approveRow.meta.sha256, /^[0-9a-f]{64}$/);
+  assert.ok(!JSON.stringify(acts).includes('state_passphrase') && !JSON.stringify(acts).includes('hello'));
+});
+
+test('concurrent applies: only one apply or destroy per environment can be waiting or running', async () => {
+  const P = await teamProject('concurrent@example.com', 'conc');
+  const rs = await Promise.all([1, 2, 3].map(() => P.u.c.post(`${P.base}/runs`, { environment: 'staging', kind: 'apply' })));
+  assert.deepEqual(rs.map(r => r.status).sort(), [200, 409, 409]);
+  assert.equal((await P.u.c.post(`${P.base}/runs`, { environment: 'staging', kind: 'plan' })).status, 200, 'read-only plans are still allowed');
+  await ownerPool.query(`UPDATE runs SET status = 'canceled' WHERE project_id = $1 AND status = 'queued'`, [P.pid]);
+});
+
+test('runner tokens: one run only, useless after the run, expire, and cannot read another tenant', async () => {
+  const { runnerToken } = await import('../src/keys.js');
+  const A = await teamProject('tok-a@example.com', 'toka');
+  const B = await teamProject('tok-b@example.com', 'tokb');
+  const ra = await A.run('dev', 'plan'), rb = await B.run('dev', 'plan');
+  const claimed = (await ownerPool.query(`SELECT * FROM claim_run('tok-test', NULL)`)).rows[0];
+  const other = claimed.run_id === ra ? rb : ra;
+  const call = (url: string, t: string, body?: any) => app.inject({ method: body ? 'POST' : 'GET', url, payload: body, headers: { authorization: `Bearer ${t}` } });
+  const tok = await runnerToken(claimed.run_id, 5);
+  const job = (await call('/api/runner/job', tok)).json().job;
+  assert.equal(job.run_id, claimed.run_id);
+  assert.notEqual(job.run_id, other);
+  // its state token works for its own environment only
+  const sp = Buffer.from(`run:${job.backend.password}`).toString('base64');
+  const otherEnv = (await ownerPool.query('SELECT environment_id FROM runs WHERE id = $1', [other])).rows[0].environment_id;
+  const st = await app.inject({ method: 'GET', url: `/api/state/${otherEnv}`, headers: { authorization: `Basic ${sp}` } });
+  assert.ok([401, 403].includes(st.statusCode), `cross-tenant state read refused (${st.statusCode})`);
+  // an expired token is refused
+  const expired = await runnerToken(claimed.run_id, 0);
+  await new Promise(r => setTimeout(r, 1100));
+  assert.equal((await call('/api/runner/job', expired)).statusCode, 401);
+  // a token cannot upload a plan for a plan-only run, and is useless once the run is finished
+  assert.equal((await call('/api/runner/plan', tok, { plan: Buffer.from('x').toString('base64') })).statusCode, 409);
+  assert.equal((await call('/api/runner/finish', tok, { ok: true, exitCode: 0, summary: { add: 0, change: 0, destroy: 0 } })).statusCode, 200);
+  assert.equal((await call('/api/runner/job', tok)).statusCode, 409);
+  assert.equal((await call('/api/runner/finish', tok, { ok: true, exitCode: 0, summary: { add: 9, change: 0, destroy: 0 } })).statusCode, 409, 'replay refused');
+  await ownerPool.query(`UPDATE runs SET status = 'canceled' WHERE id = $1 AND status = 'queued'`, [other]);
+});
+
+test('runner termination during apply: the run fails, the lock is released, the plan is not reused', async () => {
+  const P = await teamProject('crash@example.com', 'crash');
+  const id = await P.run('prod');
+  await runOnce();
+  const v = (await P.get(id)).run;
+  assert.equal((await P.approve(id, { plan_sha256: v.plan_sha256 })).status, 200);
+  // a runner claims the apply phase and dies holding the state lock
+  await ownerPool.query(`SELECT * FROM claim_run('doomed', NULL)`);
+  const env = (await ownerPool.query('SELECT environment_id FROM runs WHERE id = $1', [id])).rows[0].environment_id;
+  await ownerPool.query(`UPDATE environments SET state_lock = '{"ID":"x","By":"run:${id}"}' WHERE id = $1`, [env]);
+  await ownerPool.query(`UPDATE runs SET started_at = now() - interval '3 hours' WHERE id = $1`, [id]);
+  await ownerPool.query('SELECT reap_runs(75)');
+  assert.equal((await P.get(id)).run.status, 'failed');
+  assert.equal((await ownerPool.query('SELECT state_lock FROM environments WHERE id = $1', [env])).rows[0].state_lock, null);
+  assert.equal((await P.approve(id, { plan_sha256: v.plan_sha256 })).status, 409, 'a failed run cannot be approved again');
+  // a new apply gets a fresh plan
+  const again = await P.run('prod');
+  assert.ok(again);
+});
+
+// ---------------------------------------------------------------- database isolation
+test('database: FORCE RLS everywhere, definer functions run as a no-login role, no tenant context means no rows', async () => {
+  const { withOrg, q } = await import('../src/db.js');
+  const tenantTables = (await ownerPool.query(`SELECT c.relname, c.relforcerowsecurity AS forced FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+    WHERE n.nspname = 'public' AND c.relkind = 'r' AND c.relrowsecurity ORDER BY 1`)).rows;
+  assert.ok(tenantTables.length >= 16);
+  assert.deepEqual(tenantTables.filter((t: any) => !t.forced), [], 'every RLS table is FORCE RLS');
+  // every SECURITY DEFINER function: owned by bunyaad_definer, fixed search_path
+  const fns = (await ownerPool.query(`SELECT p.proname, pg_get_userbyid(p.proowner) AS owner, p.proconfig FROM pg_proc p
+    JOIN pg_namespace n ON n.oid = p.pronamespace WHERE n.nspname = 'public' AND p.prosecdef`)).rows;
+  assert.ok(fns.length >= 11);
+  for (const f of fns) {
+    assert.equal(f.owner, 'bunyaad_definer', `${f.proname} owner`);
+    assert.ok((f.proconfig ?? []).some((c: string) => c.startsWith('search_path=public')), `${f.proname} search_path`);
+  }
+  const role = (await ownerPool.query(`SELECT rolcanlogin, rolbypassrls, rolsuper FROM pg_roles WHERE rolname = 'bunyaad_definer'`)).rows[0];
+  assert.deepEqual(role, { rolcanlogin: false, rolbypassrls: false, rolsuper: false });
+  const app = (await ownerPool.query(`SELECT rolbypassrls, rolsuper FROM pg_roles WHERE rolname = 'bunyaad_app'`)).rows[0];
+  assert.deepEqual(app, { rolbypassrls: false, rolsuper: false });
+  // the app role cannot become the definer role, nor create objects
+  await assert.rejects(q('SET ROLE bunyaad_definer'));
+  await assert.rejects(q('CREATE TABLE public.sneaky (x int)'));
+  await assert.rejects(q('CREATE FUNCTION public.sneaky() RETURNS int LANGUAGE sql AS $$ SELECT 1 $$'));
+  // no tenant context: no rows from any tenant table, and no writes
+  for (const t of tenantTables) assert.equal((await q(`SELECT count(*)::int AS n FROM ${t.relname}`))[0].n, 0, `${t.relname} without tenant`);
+  const anyOrg = (await ownerPool.query('SELECT id FROM orgs LIMIT 1')).rows[0].id;
+  await assert.rejects(q(`INSERT INTO agent_pools (org_id, name, token_hash) VALUES ($1, 'x', 'y')`, [anyOrg]));
+  // privileged functions answer only their narrow question
+  assert.equal((await q('SELECT run_org($1) AS o', ['00000000-0000-0000-0000-000000000000']))[0].o, null);
+  assert.equal((await q('SELECT * FROM resolve_api_token($1)', ['not-a-token'])).length, 0);
+  assert.equal((await q('SELECT * FROM claim_run($1, $2)', ['x', '00000000-0000-0000-0000-000000000000'])).length, 0);
+  assert.equal((await q('SELECT org_by_billing($1, $2, NULL) AS o', ['paddle', 'ctm_nobody']))[0].o, null);
+});
+
+test('database: tenant A cannot read or change tenant B rows, and pooled connections never keep a tenant', async () => {
+  const { withOrg, q } = await import('../src/db.js');
+  const A = await signup('dba@example.com'), B = await signup('dbb@example.com');
+  const pb = (await B.c.post(`/api/orgs/${B.org}/projects`, { name: 'secret-b', cloud: 'gcp' })).body.project.id;
+  await withOrg(A.org, async tx => {
+    assert.equal((await tx.query('SELECT * FROM projects WHERE id = $1', [pb])).rowCount, 0);
+    assert.equal((await tx.query(`UPDATE projects SET name = 'pwned' WHERE id = $1`, [pb])).rowCount, 0);
+    assert.equal((await tx.query('DELETE FROM projects WHERE id = $1', [pb])).rowCount, 0);
+    assert.equal((await tx.query('SELECT * FROM environments WHERE project_id = $1', [pb])).rowCount, 0);
+  });
+  await assert.rejects(withOrg(A.org, tx => tx.query(`INSERT INTO projects (org_id, name, cloud, region) VALUES ($1, 'planted', 'aws', 'us-east-1')`, [B.org])));
+  const pa = (await A.c.post(`/api/orgs/${A.org}/projects`, { name: 'mine-a', cloud: 'aws' })).body.project.id;
+  await assert.rejects(withOrg(A.org, tx => tx.query(`UPDATE projects SET org_id = $1 WHERE id = $2`, [B.org, pa])), 'cannot move a row into another tenant');
+  assert.equal((await ownerPool.query('SELECT name FROM projects WHERE id = $1', [pb])).rows[0].name, 'secret-b');
+  // tenant context is transaction-local: after success and after failure, pooled connections are clean
+  await withOrg(A.org, async () => {});
+  await assert.rejects(withOrg(A.org, async () => { throw new Error('boom'); }));
+  const seen = await Promise.all(Array.from({ length: 40 }, () => q(`SELECT current_setting('app.org_id', true) AS o, (SELECT count(*)::int FROM projects) AS n`)));
+  assert.ok(seen.every(r => !r[0].o && r[0].n === 0), JSON.stringify(seen.find(r => r[0].o || r[0].n)));
 });
