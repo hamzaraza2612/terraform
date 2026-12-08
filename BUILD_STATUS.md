@@ -27,12 +27,17 @@ Read this first when resuming work. The plan is in `REVAMP_ROADMAP.md`, the gaps
 - **Static compose:** fixed to point at `Dockerfile.static`.
 - **Docs:** `PRODUCT_AUDIT.md`, `ARCHITECTURE.md`, `FEATURE_MATRIX.md`, `REVAMP_ROADMAP.md`, `docs/OPERATIONS.md` (HTTPS, backups, restore).
 
+## Branch `revamp/p0-first-run` (stacked on the one above)
+- **Diagram:** fits to width at 70% or more, starts with the code drawer closed, and leaves room under the board for the toolbar.
+- **One resource count** everywhere. Cost by service includes usage-based costs, so it adds up to the total.
+- **Health score:** any high finding keeps it at 64 or below. An empty board shows no score, and the "gain N points" text is correct.
+
 ## Test results (local; Postgres 16 and tofu 1.10.7)
 | Suite | Result |
 |---|---|
 | `apps/api npm test` | 18/18 pass (new: pool runner, production protection) |
 | `apps/api tsc --noEmit` | clean |
-| `tests/e2e_cloud.py` | 62/62 pass (new: sample-data sweep, empty board, dev default, no third-party requests, font cache) |
+| `tests/e2e_cloud.py` | 67/67 pass on `revamp/p0-first-run` (62/62 on the first branch) (new: sample-data sweep, empty board, dev default, no third-party requests, font cache) |
 | `tests/qa.py`, `qa5.py`, `qa_ux.py` | pass |
 | `tests/qa_conn.py` | pass (it failed on `main` locally: the drop point fell outside a zoomed node; fixed, plus a 24 px target check) |
 | `tests/test_pricing.py` | pass |
@@ -44,10 +49,9 @@ Read this first when resuming work. The plan is in `REVAMP_ROADMAP.md`, the gaps
 
 ## Next (in order)
 1. Reviewed-plan approvals (roadmap P0 item 2).
-2. First-run quality: readable zoom, one count function, honest health score.
-3. Import page with ZIP upload.
-4. Editable Terraform Studio.
-5. Public website.
+2. Import page with ZIP upload.
+3. Editable Terraform Studio.
+4. Public website.
 
 ## Blocked on the owner
 - AWS repository variables for deploy.
