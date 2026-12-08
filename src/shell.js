@@ -165,8 +165,9 @@ function pOverview() {
   const D = planDiff(), nc = nChanges(D), V = vis();
   const rows = S.nodes.map(n => [n, price(n)]).filter(r => r[1] > 0).sort((a, b) => b[1] - a[1]);
   const byCat = {}; for (const [n, p] of rows) { const c = E(n)?.cat || 'other'; byCat[c] = (byCat[c] || 0) + p; }
+  const usage = usageCost(S.env).reduce((x, u) => x + u[2], 0); if (usage > 0) byCat.usage = usage;
   const cats = Object.entries(byCat).sort((a, b) => b[1] - a[1]).slice(0, 6), cmax = Math.max(1, ...cats.map(c => c[1]));
-  const fixGain = Math.min(100, sc + 15 * hi) - sc;
+  const fixGain = Math.max(0, 100 - 6 * me - 2 * lo) - sc;   // score once every high finding is fixed
   const top = POL.slice().sort((a, b) => ({ high: 0, med: 1, low: 2 })[a.sev] - ({ high: 0, med: 1, low: 2 })[b.sev]).slice(0, 4);
   const R = 2 * Math.PI * 34, dash = (sc / 100) * R;
   const envRun = e => (CLOUD.runs || []).find(r => r.environment === e);
@@ -185,7 +186,7 @@ function pOverview() {
     <div><div class="dk-l">Health</div><div class="dk-v">Grade ${grade}</div><div class="dk-s">${hi ? `Fix ${hi} high finding${hi > 1 ? 's' : ''} to gain ${fixGain} points` : POL.length ? 'No high findings. Medium ones are next.' : 'No findings.'}</div></div></div>
    <button class="card dk" data-page="security"><div class="dk-l">Open findings</div><div class="dk-v">${POL.length}</div><div class="sevs">${hi ? `<span class="pill h">${hi} high</span>` : ''}${me ? `<span class="pill m">${me} medium</span>` : ''}${lo ? `<span class="pill">${lo} low</span>` : ''}</div></button>
    <button class="card dk" data-page="cost"><div class="dk-l">Monthly cost · ${S.env}</div><div class="dk-v">${money(t)}</div>${B ? `<div class="bar"><i style="width:${Math.min(100, t / B * 100)}%;background:${t > B ? 'var(--crit)' : 'var(--acc)'}"></i></div><div class="dk-s">${t > B ? `${money(t - B)} over` : `${Math.round(t / B * 100)}% of`} the ${money(B)} budget</div>` : '<div class="dk-s">No budget set</div>'}</button>
-   <button class="card dk" data-page="${CLOUD.on ? 'design' : 'changes'}"><div class="dk-l">${CLOUD.on ? 'Resources' : 'Pending changes'}</div><div class="dk-v">${CLOUD.on ? V.length : nc}</div><div class="dk-s">${CLOUD.on ? `${Object.keys(byCat).length} kinds of service` : `${D.add.length} add · ${D.upd.length} change · ${D.del.length} remove`}</div></button>
+   <button class="card dk" data-page="${CLOUD.on ? 'design' : 'changes'}"><div class="dk-l">${CLOUD.on ? 'Resources' : 'Pending changes'}</div><div class="dk-v">${CLOUD.on ? V.length : nc}</div><div class="dk-s">${CLOUD.on ? `${new Set(V.map(n => E(n)?.cat)).size} kinds of service` : `${D.add.length} add · ${D.upd.length} change · ${D.del.length} remove`}</div></button>
   </div>
   <div class="dgrid2">
    <div class="card"><div class="hd"><div><h2>Fix these first</h2><small>Highest impact first. One click applies the suggested fix.</small></div><button class="btn sm ghost" data-page="security">All ${POL.length}</button></div>
@@ -194,7 +195,7 @@ function pOverview() {
   </div>
   <div class="dgrid2">
    <div class="card"><div class="hd"><div><h2>Cost by service</h2><small>Estimated monthly cost in ${S.env}, USD</small></div><button class="btn sm ghost" data-page="cost">Details</button></div>
-    <div class="bd">${cats.map(([c, v]) => `<div class="cb"><span>${esc((CATS[c] || [c])[0])}</span><div class="cb-t"><i style="width:${v / cmax * 100}%"></i></div><b>${money(v)}</b></div>`).join('') || '<div class="empty">No paid resources yet.</div>'}</div></div>
+    <div class="bd">${cats.map(([c, v]) => `<div class="cb"><span>${c === 'usage' ? 'Usage-based' : esc((CATS[c] || [c])[0])}</span><div class="cb-t"><i style="width:${v / cmax * 100}%"></i></div><b>${money(v)}</b></div>`).join('') || '<div class="empty">No paid resources yet.</div>'}</div></div>
    ${CLOUD.on ? `<div class="card"><div class="hd"><div><h2>Environments</h2><small>Last run in each environment</small></div><button class="btn sm ghost" data-page="deploy">Deploy</button></div>
     <div class="bd">${(CLOUD.envs || []).map(e => { const r = envRun(e.name); return `<div class="envrow"><i class="edot e-${esc(e.name)}"></i><b>${esc(cap(e.name))}</b><span class="grow"></span>${runPill(r)}<small class="muted">${r ? when(r.created_at) : ''}</small></div>`; }).join('')}
     <h3 class="sub">Recent versions</h3>${(CLOUD.versions || []).slice(0, 4).map(v => `<div class="envrow"><span class="mono">v${v.version}</span><span>${esc(v.message || 'Saved')}</span><span class="grow"></span><small class="muted">${esc(v.author || '')} · ${when(v.created_at)}</small></div>`).join('') || '<p class="muted">Not saved yet.</p>'}</div></div>`
