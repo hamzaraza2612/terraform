@@ -80,6 +80,7 @@ try:
         eb = pg.evaluate("(()=>{const e=document.querySelector('#design .stage>.emptyb>div');if(!e)return null;const r=e.getBoundingClientRect();return {w:r.width,txt:e.textContent}})()")
         ok("empty board explains how to start, readable and not clipped", bool(eb) and eb["w"] >= 300 and "Blueprints" in eb["txt"], eb)
         ok("a new project opens on the dev environment, not prod", pg.evaluate("BNY.S.env") == "dev")
+        ok("an empty board shows no health score", "nothing to check yet" in pg.inner_text("#stats"))
 
         # ---- design, save
         pg.evaluate("()=>{for(const t of ['azurerm_virtual_network','azurerm_subnet','azurerm_linux_virtual_machine','azurerm_storage_account']) BNY.addNode(t); BNY.placeNew(); BNY.render()}")
@@ -129,6 +130,15 @@ try:
         ok("server project now on AWS and saved as version 2", info["project"]["cloud"] == "aws" and info["latest"]["version"] == 2, (info["project"]["cloud"], info["latest"]["version"]))
         ok("conversion leaves no high issues", pg.evaluate("BNY.policies().filter(p=>p.sev==='high').length") == 0, pg.evaluate("BNY.policies().filter(p=>p.sev==='high').map(p=>p.text)"))
 
+        # ---- first-run quality: readable diagram, consistent numbers
+        tab(pg, "design"); pg.wait_for_timeout(500)
+        ok("diagram opens at a readable zoom (70% or more)", pg.evaluate("BNY.S.z") >= 0.7, pg.evaluate("BNY.S.z"))
+        ok("code drawer is closed by default", pg.evaluate("document.getElementById('drawer').classList.contains('min')"))
+        tab(pg, "overview"); pg.wait_for_timeout(500)
+        bars = pg.evaluate("[...document.querySelectorAll('.cb b')].reduce((s,b)=>s+parseFloat(b.textContent.replace(/[^0-9.]/g,'')),0)")
+        tot = pg.evaluate("BNY.total ? BNY.total(BNY.S.env) : null")
+        ok("cost by service adds up to the monthly total", tot is None or abs(bars - tot) < 1.0, (bars, tot))
+        ok("a high finding keeps health in the red band", pg.evaluate("!BNY.policies().some(p=>p.sev==='high') || BNY.score() <= 64"))
         # ---- changes tab (cloud version)
         tab(pg, "changes")
         ok("changes tab shows unsaved board changes only", "since version 2" in pg.inner_text("main") and "Create change request" not in pg.inner_text("main"))

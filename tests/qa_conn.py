@@ -49,7 +49,7 @@ with sync_playwright() as p:
     blk=[s for s in main_tf(pg).split('resource "aws_eip"')[1:] if 'nat' not in s.split('\n')[0]][0].split('\nresource')[0];chk('aws_instance' not in blk,'eip detached')
     # drag-to-connect: eip handle -> web
     ipn=pg.evaluate("BNY.S.nodes.filter(n=>n.type==='aws_eip'&&!BNY.S.nodes.some(g=>g.type==='aws_nat_gateway'&&BNY.refR(g,BNY.A_(g,'allocation_id'))===n)).at(-1).name");e=node(pg,ipn);w=node(pg,'web').first
-    e.hover();h=e.locator('.hdl');hb=h.bounding_box();wb=w.bounding_box()
+    e.evaluate("el=>el.scrollIntoView({block:'center',inline:'center'})");pg.wait_for_timeout(100);e.hover();h=e.locator('.hdl');hb=h.bounding_box();wb=None;wb=w.bounding_box()
     print('at handle:',pg.evaluate(f"document.elementFromPoint({hb['x']+10},{hb['y']+10})?.className"),hb,wb);cx,cy=hb['x']+hb['width']/2,hb['y']+hb['height']/2;chk(all(pg.evaluate(f"document.elementFromPoint({cx+dx},{cy+dy})?.closest('.hdl')!=null") for dx,dy in [(-11,0),(11,0),(0,-11),(0,11)]),'connect handle is a 24px target at this zoom');pg.mouse.move(hb['x']+6,hb['y']+6);pg.mouse.down();pg.mouse.move(wb['x']+wb['width']/2,wb['y']+wb['height']/2,steps=8);pg.mouse.up();pg.wait_for_timeout(150);print('toast:',pg.inner_text('#toast'))
     blk=[s for s in main_tf(pg).split('resource "aws_eip"')[1:] if 'nat' not in s.split('\n')[0]][0].split('\nresource')[0];chk('aws_instance.web.id' in blk,'drag connect eip->web')
     # second eip on web -> policy warning
