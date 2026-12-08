@@ -37,6 +37,15 @@ docker compose up -d
 ## Upgrades
 `git pull && docker compose up -d --build`. Migrations are additive and run when the api starts. Take a backup first.
 
+## Job network policy
+- The host needs `br_netfilter` (`modprobe br_netfilter`); the firewall script refuses to install without it.
+- `scripts/runner-firewall.sh` takes `JOBS SUBNET BRIDGE API_IP API_PORT` (defaults `172.29.0.128/25 172.29.0.0/24 bny-jobs0 172.29.0.2 8080`). If you change the compose network or the API port, change the systemd unit's arguments to match. `scripts/runner-firewall.sh --remove` takes it out.
+- The job network has `enable_icc=false`. Jobs reach only the API IP on its port, DNS and the public internet; never another job, the host, private ranges or metadata.
+- The orchestrator checks this from inside the job network (including a real peer listener) every `POLICY_RECHECK_SEC`. Any gap stops claims; `docker compose logs orchestrator` names the failing target.
+
+## Cloud identities
+Each environment takes two identities: a read-only one for plans and a write one for approved applies (AWS role ARNs, Azure client IDs, GCP service accounts). Bind trust to the OIDC subject including `:phase:plan` or `:phase:apply`; see `docs/CLOUD_IDENTITY.md`. Plans fail if only a write identity is set. OCI and DigitalOcean projects need a self-hosted agent.
+
 ## Scaling runs
 Set `RUNNER_CONCURRENCY=4` in `.env` (job containers at once) and run `docker compose up -d`. Each job gets `JOB_CPUS`, `JOB_MEMORY`, `JOB_PIDS`, `JOB_DISK` and `RUN_TIMEOUT_MIN` (defaults: 1 CPU, 2g, 512, 2g, 60). A job that passes its deadline is stopped and its run is failed.
 

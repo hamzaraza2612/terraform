@@ -53,14 +53,17 @@ Each status is backed by the evidence listed next to it.
 | Security | Compliance scorecard | UI only | Sample mapping; hidden in the SaaS |
 | Runs | Plan / apply / destroy / drift with OpenTofu | Verified | api.test (real tofu) |
 | Runs | Four-eyes approval | Verified | api.test "business plan…", "reviewed plans…" |
-| Runs | Plan file parsed as hostile input (strict ZIP/protobuf, unknown actions refused) | Verified | api.test "plan file parser…" (30 cases) |
+| Runs | Plan file parsed as hostile input (strict ZIP/protobuf, unknown actions refused). One reading of the archive: local headers match the directory (name, flags, method, CRC, sizes), entries tile the file with no gaps, overlaps or shared offsets, end record last with no comment, CRC32 checked | Verified | api.test "plan file parser…" (41 cases, 11 of them ambiguous or inconsistent archives) |
 | Runs | Approve one exact plan (hash); apply those bytes; invalidated by design/state change or expiry; prod destroy confirmation | Verified | api.test "reviewed plans…", "plan file…", "concurrent applies…", "runner termination…" |
 | Runs | Plan review screen | Verified | tests/e2e_plans.py (34 checks: counts, warnings, four-eyes, wrong hash, expiry, design/state invalidation, prod destroy confirmation, reject, cancel, light/dark, 1440/390 px) |
 | Runs | Production approval cannot be turned off | Verified | api.test "production protection" |
 | Runs | Cancel (waiting runs), timeouts, reaper | Verified | api.test |
-| Runs | Compose: orchestrator + disposable job container per run; agent/customer user split; run token unreadable by customer code | Verified | tests/runner_isolation.py (44 checks, real Docker, malicious provider in plan + provisioner in apply, controls); also in CI |
+| Runs | Compose: orchestrator + disposable job container per run; agent/customer user split; run token unreadable by customer code | Verified | tests/runner_isolation.py (64 checks in total, real Docker, malicious provider in plan + provisioner in apply, controls); also in CI |
 | Runs | Network policy fails closed (canary before claims, boot service, IPv6) | Verified | tests/runner_isolation.py (no claims without rules, reboot with queued job, rules removed at runtime); systemd unit verified with `systemd-analyze` only |
-| Runs | Plan-phase read-only cloud role | Missing | Customer code in plan sees the environment cloud identity; see PRODUCT_AUDIT §8 |
+| Runs | Job-to-job isolation (jobs reach only the API IP and port, DNS and the public internet) | Verified | tests/runner_isolation.py §7: two jobs at once, a listener in one, the other scans the whole job range and is blocked; API, other API ports, DNS; an injected job-to-job ACCEPT and an unhooked chain both stop claims. Public registry reach checked in CI only |
+| Runs | Customer processes stopped and reaped before files are read; files read by fd (no follow, regular file, one link, owner, size) | Verified | tests/runner_isolation.py §8 (setsid/double-fork lingerers, symlink to the agent's /proc, a file swapped under a running loop, hard link, root-owned, oversized) |
+| Runs | Plan-phase read-only cloud identity (AWS, Azure, GCP); OIDC subject bound to org, project, environment and phase | Verified (emulated) | api.test "cloud identity": local STS-style trust check. Not tested in a real AWS, Azure or GCP account. See docs/CLOUD_IDENTITY.md |
+| Runs | Managed plan/apply for OCI and DigitalOcean | Unsupported | No OIDC write/read split; refused with `unsupported_managed`. Use a self-hosted agent |
 | Runs | AWS: one Fargate task per run, runner-only execution role | Not prod-ready | Code reviewed and `tofu fmt` clean; not applied to an AWS account |
 | Runs | Self-hosted agent | Verified | api.test |
 | Runs | Cloud access via OIDC (no stored keys) | Credentials | Customer sets up a role or federation |
