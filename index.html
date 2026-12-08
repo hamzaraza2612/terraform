@@ -419,6 +419,17 @@ a.btn,a.btn:visited{color:var(--ink);text-decoration:none}a.btn.pri,a.btn.pri:vi
 .pill.h{color:var(--crit-t)}.pill.m{color:var(--warn-t)}.pill.g{color:var(--ok-t)}.pill.a{color:var(--acc-t)}
 /* connect handle: at least 24x24 screen pixels to grab at any zoom (WCAG 2.2 target size) */
 .hdl::before{inset:calc(-12px * var(--iz,1) + 4px)}
+/* plan review dialog */
+#rvf{overflow-wrap:anywhere}
+.rv-counts{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:10px 0}
+.rv-count{border:1px solid var(--line);border-radius:8px;padding:8px 10px;display:flex;flex-direction:column;gap:2px;min-width:0}
+.rv-count span{font-size:12px;color:var(--mute)}.rv-count b{font-size:20px;font-weight:600}
+.rv-list{max-height:260px;overflow:auto;border:1px solid var(--line);border-radius:8px}
+.rv-row{display:grid;grid-template-columns:20px minmax(0,1fr) auto;gap:8px;align-items:baseline;padding:8px 10px;border-top:1px solid var(--line)}
+.rv-row:first-child{border-top:0}.rv-row b{text-align:center}.rv-row .mono{font-size:12.5px;min-width:0}.rv-row small{white-space:nowrap}
+@media (max-width:560px){.rv-row{grid-template-columns:20px minmax(0,1fr)}.rv-row small{grid-column:2;white-space:normal}}
+/* phone: project tabs keep their width and scroll sideways instead of overlapping */
+.ptabs button{flex:none}
 </style>
 <div class="modal" id="cmd" hidden><div class="cmdbox" role="dialog" aria-label="Add a service"><input id="cmdq" placeholder="Search services: lambda, redis, kubernetes, dns…" autocomplete="off"><div class="cmdl" id="cmdl" role="listbox"></div><div class="cmdf"><span>↑ ↓ move · Enter add · Esc close</span><span id="cmdc"></span></div></div></div>
 <div class="modal" id="dlg" hidden><div class="mbox" role="dialog" aria-labelledby="dlgt"><div class="mh"><h2 id="dlgt"></h2><button class="btn ghost" data-close aria-label="Close">✕</button></div><div id="dlgb"></div></div></div>
@@ -1629,10 +1640,10 @@ async function reviewPlan(id) {
   openDlg(`Review plan · ${run.kind} to ${run.environment}`, `<div class="mb" id="rvf">
     <p class="muted" style="margin-top:0">Version ${run.version} · requested by ${esc(run.requested_by || 'unknown')} · expires ${when(run.plan_expires_at)}<br>
       Plan <span class="mono">${esc((run.plan_sha256 || '').slice(0, 16))}…</span> — read by Bunyaad from the plan file that will be applied, byte for byte.</p>
-    <div class="grid g4" style="margin:10px 0">${['create', 'update', 'replace', 'delete'].map(k => `<div class="card kpi" style="padding:10px"><div class="l">${ACT[k][2].split(' (')[0]}</div><div class="v ${c[k] ? ACT[k][1] : ''}">${c[k] || 0}</div></div>`).join('')}</div>
+    <div class="rv-counts">${['create', 'update', 'replace', 'delete'].map(k => `<div class="rv-count"><span>${ACT[k][2].split(' (')[0]}</span><b class="${c[k] ? ACT[k][1] : ''}">${c[k] || 0}</b></div>`).join('')}</div>
     ${(P.warnings || []).length ? `<div class="banner warn" style="margin-bottom:10px"><b>Before you approve</b><ul style="margin:6px 0 0;padding-left:18px">${P.warnings.slice(0, 12).map(w => `<li>${esc(w.text)}</li>`).join('')}</ul></div>` : ''}
     <p style="margin:6px 0"><b>Monthly cost:</b> ${cost}</p>
-    <div class="list" style="max-height:260px;overflow:auto;border:1px solid var(--line);border-radius:8px">${(P.changes || []).map(x => `<div class="li" style="grid-template-columns:22px minmax(0,1fr) auto"><b class="${ACT[x.action]?.[1] || ''}" style="text-align:center">${ACT[x.action]?.[0] || '?'}</b><p class="mono" style="margin:0;font-size:12.5px">${esc(x.address)}</p><small class="muted">${ACT[x.action]?.[2] || esc(x.action)}</small></div>`).join('')}
+    <div class="rv-list">${(P.changes || []).map(x => `<div class="rv-row"><b class="${ACT[x.action]?.[1] || ''}">${ACT[x.action]?.[0] || '?'}</b><span class="mono">${esc(x.address)}</span><small class="muted">${ACT[x.action]?.[2] || esc(x.action)}</small></div>`).join('')}
       ${P.total_changes > (P.changes || []).length ? `<p class="muted" style="padding:8px">…and ${P.total_changes - P.changes.length} more</p>` : ''}</div>
     ${prodConfirm ? `<div class="field" style="margin-top:12px"><label for="rv-confirm">This destroys or replaces production resources. Type the project name <b>${esc(CLOUD.project?.name || '')}</b> to confirm</label><input class="inp" id="rv-confirm" name="confirm" autocomplete="off"></div>` : ''}
     ${mine ? '<p class="muted" style="font-size:12px">You requested this change. If your workspace has another admin, they must approve it.</p>' : ''}

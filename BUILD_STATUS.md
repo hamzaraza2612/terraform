@@ -44,17 +44,32 @@ Read this first when resuming work. The plan is in `REVAMP_ROADMAP.md`, the gaps
 - **AWS:** runner-only execution role, read-only rootfs, capabilities dropped, stop timeout, `run_timeout_min` variable. Not applied to a real account.
 - **Database:** migration 007 adds FORCE RLS on every tenant table, puts definer functions under `bunyaad_definer` with a fixed search_path, and revokes CREATE on the public schema.
 
+## Branch `revamp/p0-runner-boundary` (stacked on PR #5; PR #6)
+- **Run token boundary.**
+  - The agent (root, 4 capabilities) holds the token, which arrives on stdin.
+  - OpenTofu runs as uid 1000 in its own process group, and every customer process is killed after each command.
+  - Plan files are read safely.
+  - ECS uses the same model. PassRole is limited to ECS.
+- **Fail-closed network policy.**
+  - A canary runs before claims (`net-probe.ts`), with IPv6 rules.
+  - A systemd unit and installer set it up at boot.
+  - The compose job bridge is named `bny-jobs0`, with IPv6 off.
+- **Strict plan parser:** ZIP and protobuf bounds, refused actions and formats, prior state required.
+- **Browser test `tests/e2e_plans.py`.** The review dialog layout was fixed for phones, and project tabs no longer overlap on phones.
+- **Bugs found by the new tests:** the tmpfs was `noexec`; libuv chdirs before setuid; chown order without DAC_OVERRIDE.
+
 ## Test results (local; Postgres 16 and tofu 1.10.7)
 | Suite | Result |
 |---|---|
-| `apps/api npm test` | 25/25 pass on PR #5 (new: plan file plain/encrypted, reviewed plans, concurrent applies, runner tokens, runner termination, orchestrator, FORCE RLS, tenant mutation + pool reuse) |
+| `apps/api npm test` | 26/26 pass on PR #6 (new: plan-file parser hostile inputs); 25/25 on PR #5 (new: plan file plain/encrypted, reviewed plans, concurrent applies, runner tokens, runner termination, orchestrator, FORCE RLS, tenant mutation + pool reuse) |
 | `apps/api tsc --noEmit` | clean |
 | `tests/e2e_cloud.py` | 67/67 pass on `revamp/p0-first-run` (62/62 on the first branch) (new: sample-data sweep, empty board, dev default, no third-party requests, font cache) |
 | `tests/qa.py`, `qa5.py`, `qa_ux.py` | pass |
 | `tests/qa_conn.py` | pass (it failed on `main` locally: the drop point fell outside a zoomed node; fixed, plus a 24 px target check) |
 | `tests/test_pricing.py` | pass |
 | `docker compose config` | valid |
-| `tests/runner_isolation.py` | 39/39 pass with real Docker: two tenants in parallel; probes for secrets in `/proc`, Docker socket, rootfs, capabilities, pids/memory limits, database, host service, metadata, API, workspace; timeout kill. Controls prove the probes detect exposure |
+| `tests/runner_isolation.py` | 44/44 pass with real Docker on PR #6: a malicious provider (plan) and provisioner (apply) cannot read the run token or use any credential on the runner control API; agent environ, memory and stdin unreadable; no claims without the network policy; reboot and runtime rule removal; host, private, metadata, API, IPv6; timeout kill; 2 controls |
+| `tests/e2e_plans.py` | 34/34 pass: plan review in the browser, light and dark, 1440 and 390 px
 | `infra/aws` | `tofu fmt -check` clean; `tofu validate`/`plan` not run (provider registry blocked here) |
 
 **Not run here:**
@@ -62,8 +77,8 @@ Read this first when resuming work. The plan is in `REVAMP_ROADMAP.md`, the gaps
 - AWS deploy: the repo variables aren't set.
 
 ## Next (in order)
-1. Apply the AWS changes in a real account and run the isolation probes there.
-2. Browser test for the plan review dialog.
+1. Read-only plan-phase cloud role per environment (PRODUCT_AUDIT §8).
+2. Apply the AWS changes in a real account and run the isolation probes there; add an ecs:StopTask watchdog.
 3. Import page with ZIP upload.
 4. Editable Terraform Studio.
 5. Public website.

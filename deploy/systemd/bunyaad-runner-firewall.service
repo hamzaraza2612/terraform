@@ -1,0 +1,17 @@
+[Unit]
+Description=Bunyaad job-container network policy (customer OpenTofu runs)
+Documentation=file:///opt/bunyaad/docs/OPERATIONS.md
+# Docker recreates its own chains at start; install ours right after it, and again whenever it restarts.
+After=docker.service network-online.target
+Requires=docker.service
+PartOf=docker.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+EnvironmentFile=-/etc/default/bunyaad-runner-firewall
+ExecStart=/opt/bunyaad/scripts/runner-firewall.sh ${JOBS} ${SUBNET} ${BRIDGE}
+ExecStop=/opt/bunyaad/scripts/runner-firewall.sh --remove
+
+[Install]
+WantedBy=multi-user.target docker.service

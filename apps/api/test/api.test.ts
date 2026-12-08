@@ -236,7 +236,7 @@ test('runs: plan limits, approvals, real OpenTofu apply with encrypted state', a
   await runOnce();
   r = await u.c.get(`/api/orgs/${u.org}/runs/${prod.body.run.id}`);
   assert.equal(r.body.run.status, 'needs_approval');
-  assert.deepEqual(r.body.run.plan_summary.counts, { create: 1, update: 0, replace: 0, delete: 0 });
+  assert.deepEqual(r.body.run.plan_summary.counts, { create: 1, update: 0, replace: 0, delete: 0, forget: 0 });
   assert.equal(await runOnce(), false);
   assert.equal((await u.c.post(`/api/orgs/${u.org}/runs/${prod.body.run.id}/approve`, { plan_sha256: r.body.run.plan_sha256 })).status, 200);
   await runOnce();
@@ -501,16 +501,17 @@ test('runner orchestrator: holds the pool secret; each job gets only a one-run t
   const token = c.json().token as string;
   // what the orchestrator hands a job container: API address + one-run token, nothing else
   const cfg = { ...configFromEnv(), apiUrl: 'http://api:8080', jobApiUrl: 'http://api:8080', secret };
-  const args = jobArgs(cfg, run.id), env = jobEnv(cfg, token);
+  const args = jobArgs(cfg, run.id), env = jobEnv(cfg);
   assert.ok(!args.join(' ').includes(secret) && !args.join(' ').includes(token), 'no secret or token in docker argv');
   assert.ok(!Object.values(env).includes(secret), 'pool secret never reaches the job');
-  assert.deepEqual(Object.keys(env).filter(k => !['PATH', 'DOCKER_HOST'].includes(k)).sort(), ['BUNYAAD_RUN_TOKEN', 'BUNYAAD_URL']);
-  for (const f of ['--read-only', '--cap-drop', 'no-new-privileges:true', '--pids-limit', '--memory', '--cpus', '--network', '--rm'])
+  assert.deepEqual(Object.keys(env).filter(k => !['PATH', 'DOCKER_HOST'].includes(k)).sort(), ['BUNYAAD_URL'], 'token goes on stdin, not in env');
+  for (const f of ['--read-only', '--cap-drop', 'no-new-privileges:true', '--pids-limit', '--memory', '--cpus', '--network', '--rm', '-i'])
     assert.ok(args.includes(f) || args.some(a => a.startsWith(f)), `job container uses ${f}`);
-  assert.equal(args[args.indexOf('--user') + 1], '1000:1000');
+  assert.equal(args[args.indexOf('--user') + 1], '0:0');      // agent; OpenTofu itself runs as 1000
+  assert.deepEqual(args.flatMap((a, i) => a === '--cap-add' ? [args[i + 1]] : []).sort(), ['CHOWN', 'KILL', 'SETGID', 'SETUID']);
   assert.ok(!args.some(a => a.includes('docker.sock')), 'no Docker socket in the job');
   // the job (runner-task) completes the run with the token alone
-  const res = await runWithToken(`http://127.0.0.1:${PORT}`, token, { workRoot: '/tmp/bunyaad-pool-test' });
+  const res = await runWithToken(`http://127.0.0.1:${PORT}`, token, { workRoot: '/tmp/bunyaad-pool-test', allowSameUid: true });
   assert.equal(res.ok, true);
   assert.equal((await u.c.get(`/api/orgs/${u.org}/runs/${run.id}`)).body.run.status, 'succeeded');
   // the worker itself never executes customer code in pool mode, nor in local mode in production
@@ -564,7 +565,7 @@ resource "terraform_data" "new" { count = var.v == "a" ? 0 : 1 }
   const want = Object.fromEntries(shown.resource_changes.filter((r: any) => !['no-op', 'read'].includes(r.change.actions.join())).map((r: any) =>
     [r.address, r.change.actions.length === 2 ? 'replace' : r.change.actions[0]]));
   assert.deepEqual(Object.fromEntries(info.changes.map(c => [c.address, c.action])), want);
-  assert.deepEqual(info.counts, { create: 1, update: 1, replace: 1, delete: 1 });
+  assert.deepEqual(info.counts, { create: 1, update: 1, replace: 1, delete: 1, forget: 0 });
   const st = JSON.parse(readFileSync(`${dir}/terraform.tfstate`, 'utf8'));
   assert.deepEqual(info.prior, { lineage: st.lineage, serial: st.serial });
   assert.equal(info.sha256, (await import('node:crypto')).createHash('sha256').update(bytes).digest('hex'));
@@ -583,7 +584,7 @@ resource "terraform_data" "a" { input = "x" }
 `);
   execSync('tofu init -input=false && tofu plan -out=e.plan -input=false', { cwd: enc, stdio: 'ignore', env: { ...process.env, TF_VAR_state_passphrase: 'a-long-test-passphrase-123456' } });
   const eb = readFileSync(`${enc}/e.plan`);
-  assert.deepEqual(inspectPlan(eb, 'a-long-test-passphrase-123456').counts, { create: 1, update: 0, replace: 0, delete: 0 });
+  assert.deepEqual(inspectPlan(eb, 'a-long-test-passphrase-123456').counts, { create: 1, update: 0, replace: 0, delete: 0, forget: 0 });
   assert.throws(() => inspectPlan(eb, 'wrong passphrase'));
 });
 
@@ -815,4 +816,89 @@ test('database: tenant A cannot read or change tenant B rows, and pooled connect
   await assert.rejects(withOrg(A.org, async () => { throw new Error('boom'); }));
   const seen = await Promise.all(Array.from({ length: 40 }, () => q(`SELECT current_setting('app.org_id', true) AS o, (SELECT count(*)::int FROM projects) AS n`)));
   assert.ok(seen.every(r => !r[0].o && r[0].n === 0), JSON.stringify(seen.find(r => r[0].o || r[0].n)));
+});
+
+test('plan file parser: malformed, oversized, bomb-like and unsupported inputs are refused, never under-reported', async () => {
+  const { inspectPlan, readZip, parsePlanProto, PlanFileError } = await import('../src/plan-file.js');
+  const { deflateRawSync } = await import('node:zlib');
+  // tiny writers for hand-made zips and protobufs
+  const vint = (n: number) => { const o: number[] = []; do { let b = n % 128; n = Math.floor(n / 128); if (n) b |= 128; o.push(b); } while (n); return Buffer.from(o); };
+  const fld = (n: number, wt: number, v: number | Buffer) => Buffer.concat([vint(n * 8 + wt), wt === 0 ? vint(v as number) : Buffer.concat([vint((v as Buffer).length), v as Buffer])]);
+  const rc = (addr: string, action?: number, withChange = true) => fld(3, 2, Buffer.concat([fld(13, 2, Buffer.from(addr)), ...(withChange ? [fld(9, 2, action === undefined ? Buffer.alloc(0) : fld(1, 0, action))] : [])]));
+  const tfplan = (...parts: Buffer[]) => Buffer.concat([fld(1, 0, 3), ...parts]);
+  const STATE = Buffer.from(JSON.stringify({ version: 4, serial: 2, lineage: 'abc', resources: [] }));
+  type E = { name: string; data: Buffer; method?: number; flags?: number; usize?: number; csize?: number };
+  const zip = (entries: E[], o: { count?: number; cdOff?: number } = {}) => {
+    const locals: Buffer[] = [], cds: Buffer[] = []; let off = 0;
+    for (const e of entries) {
+      const m = e.method ?? 8, body = m === 8 ? deflateRawSync(e.data) : e.data, name = Buffer.from(e.name);
+      const lh = Buffer.alloc(30); lh.writeUInt32LE(0x04034b50, 0); lh.writeUInt16LE(e.flags ?? 0, 6); lh.writeUInt16LE(m, 8);
+      lh.writeUInt32LE(e.csize ?? body.length, 18); lh.writeUInt32LE(e.usize ?? e.data.length, 22); lh.writeUInt16LE(name.length, 26);
+      const cd = Buffer.alloc(46); cd.writeUInt32LE(0x02014b50, 0); cd.writeUInt16LE(e.flags ?? 0, 8); cd.writeUInt16LE(m, 10);
+      cd.writeUInt32LE(e.csize ?? body.length, 20); cd.writeUInt32LE(e.usize ?? e.data.length, 24); cd.writeUInt16LE(name.length, 28); cd.writeUInt32LE(off, 42);
+      locals.push(lh, name, body); cds.push(cd, name); off += 30 + name.length + body.length;
+    }
+    const cdBuf = Buffer.concat(cds), eo = Buffer.alloc(22); eo.writeUInt32LE(0x06054b50, 0);
+    eo.writeUInt16LE(o.count ?? entries.length, 8); eo.writeUInt16LE(o.count ?? entries.length, 10); eo.writeUInt32LE(cdBuf.length, 12); eo.writeUInt32LE(o.cdOff ?? off, 16);
+    return Buffer.concat([...locals, cdBuf, eo]);
+  };
+  const plan = (p: Buffer, extra: E[] = [], state: Buffer | null = STATE) => zip([{ name: 'tfplan', data: p }, ...(state ? [{ name: 'tfstate', data: state }] : []), ...extra]);
+  const refused = (b: Buffer, why: RegExp) => assert.throws(() => inspectPlan(b), (e: any) => e instanceof PlanFileError && why.test(e.message), String(why));
+
+  // a well-formed hand-made plan is read exactly, deposed objects included
+  const good = inspectPlan(plan(tfplan(rc('a.x', 1), rc('a.y', 3), rc('a.z', 6), rc('a.w', 5), rc('a.r', 2), rc('a.n', 0), rc('a.f', 8))));
+  assert.deepEqual(good.counts, { create: 1, update: 1, replace: 1, delete: 1, forget: 1 });
+  assert.equal(good.changes.length, 5);
+  assert.deepEqual(good.prior, { lineage: 'abc', serial: 2 });
+  assert.equal(inspectPlan(plan(tfplan(rc('a.x', 7)))).counts.replace, 1, 'create-before-destroy counts as replace');
+
+  // unsupported or missing actions
+  refused(plan(tfplan(rc('a.x', 4))), /unsupported action \(4\)/);
+  refused(plan(tfplan(rc('a.x', 99))), /unsupported action/);
+  refused(plan(tfplan(rc('a.x', undefined, false))), /has no change/);
+  refused(plan(tfplan(fld(3, 2, fld(9, 2, fld(1, 0, 1))))), /valid address/);
+  // plan format and protobuf structure
+  refused(plan(Buffer.concat([fld(1, 0, 2), rc('a.x', 1)])), /unsupported plan format version 2/);
+  refused(plan(rc('a.x', 1)), /version missing/);
+  refused(plan(Buffer.concat([fld(1, 0, 3), Buffer.from([0x1a, 0x7f, 0x01])])), /out of bounds/);
+  refused(plan(Buffer.concat([fld(1, 0, 3), Buffer.from([0x1b])])), /wire type 3/);
+  refused(plan(Buffer.concat([fld(1, 0, 3), Buffer.from([0x08, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0x01])])), /varint/);
+  refused(plan(Buffer.concat([fld(1, 0, 3), fld(3, 0, 5)])), /bad resource change field/);
+  // prior state
+  refused(plan(tfplan(rc('a.x', 1)), [], null), /no prior state/);
+  refused(plan(tfplan(rc('a.x', 1)), [], Buffer.from('{"serial":1}')), /lineage\/serial/);
+  refused(plan(tfplan(rc('a.x', 1)), [], Buffer.from('not json')), /not readable/);
+  refused(plan(tfplan(rc('a.x', 1)), [], Buffer.from('{"serial":3,"lineage":""}')), /serial but no lineage/);
+  // zip structure
+  refused(Buffer.from('definitely not a zip file at all, just text'), /not a zip/);
+  refused(Buffer.alloc(10), /impossible size/);
+  const g = plan(tfplan(rc('a.x', 1)));
+  refused(g.subarray(0, g.length - 30), /not a zip|out of bounds|bad zip/);
+  refused(zip([{ name: 'tfplan', data: tfplan() }, { name: 'tfplan', data: tfplan() }]), /duplicate/);
+  refused(zip([{ name: 'tfplan', data: tfplan(), flags: 1 }]), /encrypted zip entry/);
+  refused(zip([{ name: 'tfplan', data: tfplan(), method: 12 }]), /unsupported zip compression/);
+  refused(zip([{ name: 'tfplan', data: tfplan() }], { count: 5 }), /bad zip directory|out of bounds/);
+  refused(zip([{ name: 'tfplan', data: tfplan() }], { cdOff: 999999 }), /out of bounds/);
+  refused(zip([{ name: 'tfplan', data: tfplan(), usize: 999 }]), /wrong size|ratio|decompress/);
+  refused(zip([{ name: 'tfplan', data: tfplan(), method: 0, csize: 3 }]), /mismatched sizes/);
+  // decompression bomb: 60 MB of zeros deflates to ~60 KB
+  refused(zip([{ name: 'tfplan', data: Buffer.alloc(60 * 1024 * 1024) }]), /ratio too high/);
+  // oversized file
+  refused(Buffer.concat([g, Buffer.alloc(26 * 1024 * 1024)]), /impossible size|too large/);
+  assert.throws(() => readZip(Buffer.alloc(30 * 1024 * 1024)), PlanFileError);
+  void parsePlanProto;
+
+  // through the API: a refused plan fails the run and can never be approved
+  const P = await teamProject('badplan@example.com', 'badplan');
+  const rid = await P.run('prod');
+  await ownerPool.query(`UPDATE runs SET status = 'canceled' WHERE status = 'queued' AND id <> $1`, [rid]);
+  const claimed = (await ownerPool.query(`SELECT * FROM claim_run('badplan', NULL)`)).rows[0];
+  assert.equal(claimed.run_id, rid);
+  const { runnerToken } = await import('../src/keys.js');
+  const tok = await runnerToken(rid, 5);
+  const up = await app.inject({ method: 'POST', url: '/api/runner/plan', payload: { plan: plan(tfplan(rc('aws_db_instance.main', 4))).toString('base64') }, headers: { authorization: `Bearer ${tok}` } });
+  assert.equal(up.json().status, 'failed');
+  const x = await P.get(rid);
+  assert.equal(x.run.status, 'failed'); assert.match(x.run.summary.error, /unsupported action/);
+  assert.equal((await P.approve(rid, { plan_sha256: 'a'.repeat(64) })).status, 409);
 });

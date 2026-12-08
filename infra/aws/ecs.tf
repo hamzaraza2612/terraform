@@ -96,7 +96,8 @@ resource "aws_iam_role_policy" "worker" {
       { Effect = "Allow", Action = ["ecs:RunTask"], Resource = [replace(aws_ecs_task_definition.runner.arn, "/:\\d+$/", ":*")],
       Condition = { ArnEquals = { "ecs:cluster" = aws_ecs_cluster.main.arn } } },
       { Effect = "Allow", Action = ["ecs:TagResource"], Resource = ["*"], Condition = { StringEquals = { "ecs:CreateAction" = "RunTask" } } },
-      { Effect = "Allow", Action = ["iam:PassRole"], Resource = [aws_iam_role.runner_exec.arn, aws_iam_role.runner.arn] },
+      { Effect = "Allow", Action = ["iam:PassRole"], Resource = [aws_iam_role.runner_exec.arn, aws_iam_role.runner.arn],
+      Condition = { StringEquals = { "iam:PassedToService" = "ecs-tasks.amazonaws.com" } } },
       { Effect = "Allow", Action = ["pricing:GetProducts"], Resource = ["*"] }
     ]
   })
@@ -192,14 +193,16 @@ resource "aws_ecs_task_definition" "runner" {
     name = "work"
   }
   container_definitions = jsonencode([{
-    name = "runner", image = local.repo.runner, essential = true, user = "1000"
-    environment = [{ name = "NODE_ENV", value = "production" }, { name = "HOME", value = "/tmp" },
+    # Agent as root with only CHOWN/SETUID/SETGID/KILL; it runs OpenTofu as uid 1000 (runner-task.ts).
+    name = "runner", image = local.repo.runner, essential = true, user = "0"
+    environment = [{ name = "NODE_ENV", value = "production" }, { name = "HOME", value = "/tmp" }, { name = "JOB_CONTAINER", value = "1" },
     { name = "RUN_TIMEOUT_MIN", value = tostring(var.run_timeout_min) }]
     logConfiguration       = local.log.runner
     readonlyRootFilesystem = true
     mountPoints            = [{ sourceVolume = "work", containerPath = "/tmp" }]
     stopTimeout            = 30
-    linuxParameters        = { initProcessEnabled = true, capabilities = { drop = ["ALL"] } }
+    linuxParameters = { initProcessEnabled = true, capabilities = { drop = ["AUDIT_WRITE", "DAC_OVERRIDE", "FOWNER", "FSETID",
+    "MKNOD", "NET_BIND_SERVICE", "NET_RAW", "SETFCAP", "SETPCAP", "SYS_CHROOT"] } }
   }])
 }
 

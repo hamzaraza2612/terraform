@@ -45,11 +45,14 @@ jobs:
       - name: SaaS end-to-end (sign-up to plan run, real API, Postgres and OpenTofu)
         env:
           E2E_DB: postgres://postgres:postgres@localhost:5432/bunyaad_e2e
-        run: python3 tests/e2e_cloud.py
+        run: |
+          python3 tests/e2e_cloud.py
+          python3 tests/e2e_plans.py
       - name: Runner isolation, verified in real containers (Docker, job network policy)
         env:
           ISO_DB: postgres://postgres:postgres@localhost:5432/bunyaad_iso
-        run: sudo env "PATH=$PATH" "ISO_DB=$ISO_DB" "HOME=$HOME" python3 tests/runner_isolation.py
+          ISO_EXPECT_INTERNET: "1"
+        run: sudo env "PATH=$PATH" "ISO_DB=$ISO_DB" "ISO_EXPECT_INTERNET=$ISO_EXPECT_INTERNET" "HOME=$HOME" python3 tests/runner_isolation.py
       - name: Go-live check script runs
         working-directory: apps/api
         run: npm run -s preflight -- --no-db > /tmp/preflight.txt || true; cat /tmp/preflight.txt   # settings are absent in CI; this proves the script runs

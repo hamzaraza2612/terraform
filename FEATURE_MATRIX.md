@@ -53,11 +53,14 @@ Each status is backed by the evidence listed next to it.
 | Security | Compliance scorecard | UI only | Sample mapping; hidden in the SaaS |
 | Runs | Plan / apply / destroy / drift with OpenTofu | Verified | api.test (real tofu) |
 | Runs | Four-eyes approval | Verified | api.test "business plan…", "reviewed plans…" |
+| Runs | Plan file parsed as hostile input (strict ZIP/protobuf, unknown actions refused) | Verified | api.test "plan file parser…" (30 cases) |
 | Runs | Approve one exact plan (hash); apply those bytes; invalidated by design/state change or expiry; prod destroy confirmation | Verified | api.test "reviewed plans…", "plan file…", "concurrent applies…", "runner termination…" |
-| Runs | Plan review screen | Verified by hand | Screenshots light/dark; no browser test yet |
+| Runs | Plan review screen | Verified | tests/e2e_plans.py (34 checks: counts, warnings, four-eyes, wrong hash, expiry, design/state invalidation, prod destroy confirmation, reject, cancel, light/dark, 1440/390 px) |
 | Runs | Production approval cannot be turned off | Verified | api.test "production protection" |
 | Runs | Cancel (waiting runs), timeouts, reaper | Verified | api.test |
-| Runs | Compose: orchestrator + disposable job container per run | Verified | tests/runner_isolation.py (39 checks in real containers, with controls); `docker compose build` not run here (registry blocked) |
+| Runs | Compose: orchestrator + disposable job container per run; agent/customer user split; run token unreadable by customer code | Verified | tests/runner_isolation.py (44 checks, real Docker, malicious provider in plan + provisioner in apply, controls); also in CI |
+| Runs | Network policy fails closed (canary before claims, boot service, IPv6) | Verified | tests/runner_isolation.py (no claims without rules, reboot with queued job, rules removed at runtime); systemd unit verified with `systemd-analyze` only |
+| Runs | Plan-phase read-only cloud role | Missing | Customer code in plan sees the environment cloud identity; see PRODUCT_AUDIT §8 |
 | Runs | AWS: one Fargate task per run, runner-only execution role | Not prod-ready | Code reviewed and `tofu fmt` clean; not applied to an AWS account |
 | Runs | Self-hosted agent | Verified | api.test |
 | Runs | Cloud access via OIDC (no stored keys) | Credentials | Customer sets up a role or federation |

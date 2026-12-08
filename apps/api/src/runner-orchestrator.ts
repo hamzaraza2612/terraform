@@ -21,30 +21,35 @@ export interface OrchestratorConfig {
   docker?: string;
 }
 
-/** The exact `docker run` arguments for one job. The token is passed by name only (-e NAME), never in argv. */
+/** The exact `docker run` arguments for one job. The token goes in on stdin: never in argv or the container's env.
+ *  Inside, the agent starts as root with four capabilities and runs OpenTofu as uid 1000 (see runner-task.ts). */
 export function jobArgs(c: OrchestratorConfig, runId: string): string[] {
-  return ['run', '--rm', '--name', `bny-run-${runId.slice(0, 8)}-${Date.now().toString(36)}`,
+  return ['run', '--rm', '-i', '--name', `bny-run-${runId.slice(0, 8)}-${Date.now().toString(36)}`,
     '--label', 'bunyaad.role=job', '--label', `bunyaad.run=${runId}`,
-    '--user', '1000:1000', '--read-only',
-    '--tmpfs', `/tmp:rw,nosuid,nodev,size=${c.limits.tmpfs},mode=1777`,
-    '--cap-drop', 'ALL', '--security-opt', 'no-new-privileges:true',
+    '--user', '0:0', '--read-only',
+    // exec: provider plugins are downloaded into the workspace and must run; Docker's default is noexec
+    '--tmpfs', `/tmp:rw,exec,nosuid,nodev,size=${c.limits.tmpfs},mode=1777`,
+    '--cap-drop', 'ALL', '--cap-add', 'CHOWN', '--cap-add', 'SETUID', '--cap-add', 'SETGID', '--cap-add', 'KILL',
+    '--security-opt', 'no-new-privileges:true',
     '--pids-limit', String(c.limits.pids), '--memory', c.limits.memory, '--memory-swap', c.limits.memory, '--cpus', c.limits.cpus,
     '--network', c.network, '--stop-timeout', '30',
-    '-e', 'BUNYAAD_URL', '-e', 'BUNYAAD_RUN_TOKEN', '-e', `RUN_TIMEOUT_MIN=${c.limits.timeoutMin}`, '-e', 'HOME=/tmp',
+    '-e', 'BUNYAAD_URL', '-e', `RUN_TIMEOUT_MIN=${c.limits.timeoutMin}`, '-e', 'HOME=/tmp', '-e', 'JOB_CONTAINER=1',
     c.image, 'node', 'dist/runner-task.js'];
 }
 
-/** Environment of the docker CLI process that starts a job: nothing of the orchestrator's own. */
-export function jobEnv(c: OrchestratorConfig, token: string): Record<string, string> {
+/** Environment of the docker CLI process that starts a job: nothing of the orchestrator's own, and no token. */
+export function jobEnv(c: OrchestratorConfig): Record<string, string> {
   return { PATH: process.env.PATH ?? '/usr/bin:/bin', ...(process.env.DOCKER_HOST ? { DOCKER_HOST: process.env.DOCKER_HOST } : {}),
-    BUNYAAD_URL: c.jobApiUrl, BUNYAAD_RUN_TOKEN: token };
+    BUNYAAD_URL: c.jobApiUrl };
 }
 
-function docker(c: OrchestratorConfig, args: string[], env?: Record<string, string>, timeoutMs = 0): Promise<{ code: number; out: string; timedOut: boolean }> {
+function docker(c: OrchestratorConfig, args: string[], env?: Record<string, string>, timeoutMs = 0, stdin?: string): Promise<{ code: number; out: string; timedOut: boolean }> {
   return new Promise(res => {
-    const p = spawn(c.docker ?? 'docker', args, { env: env ?? { PATH: process.env.PATH ?? '/usr/bin:/bin', ...(process.env.DOCKER_HOST ? { DOCKER_HOST: process.env.DOCKER_HOST } : {}) }, stdio: ['ignore', 'pipe', 'pipe'] });
+    const p = spawn(c.docker ?? 'docker', args, { env: env ?? { PATH: process.env.PATH ?? '/usr/bin:/bin', ...(process.env.DOCKER_HOST ? { DOCKER_HOST: process.env.DOCKER_HOST } : {}) },
+      stdio: [stdin === undefined ? 'ignore' : 'pipe', 'pipe', 'pipe'] });
+    if (stdin !== undefined) { p.stdin!.end(stdin + '\n'); }
     let out = '', timedOut = false;
-    p.stdout.on('data', d => { out += d; }); p.stderr.on('data', d => { out += d; });
+    p.stdout!.on('data', d => { out += d; }); p.stderr!.on('data', d => { out += d; });
     const t = timeoutMs ? setTimeout(() => { timedOut = true; p.kill('SIGKILL'); }, timeoutMs) : null;
     p.on('error', e => { out += e.message; });
     p.on('close', code => { if (t) clearTimeout(t); res({ code: code ?? 1, out, timedOut }); });
@@ -56,8 +61,32 @@ async function api(c: OrchestratorConfig, path: string, auth: string, body?: obj
     headers: { authorization: `Bearer ${auth}`, ...(body ? { 'content-type': 'application/json' } : {}) }, body: body ? JSON.stringify(body) : undefined });
 }
 
+/** Run the network-policy canary (net-probe.ts) in a throwaway container on the job network. */
+export async function verifyPolicy(c: OrchestratorConfig): Promise<{ ok: boolean; problems: string[]; results?: Record<string, string> }> {
+  const u = new URL(c.jobApiUrl);
+  const r = await docker(c, ['run', '--rm', '--network', c.network, '--user', '65534:65534', '--read-only', '--cap-drop', 'ALL',
+    '--security-opt', 'no-new-privileges:true', '--pids-limit', '64', '--memory', '128m', '--label', 'bunyaad.role=canary',
+    c.image, 'node', 'dist/net-probe.js', u.hostname, u.port || (u.protocol === 'https:' ? '443' : '80')], undefined, 60e3);
+  try { const j = JSON.parse(r.out.trim().split('\n').filter(l => l.startsWith('{')).at(-1) ?? ''); return { ok: j.ok === true && r.code === 0, problems: j.problems ?? [], results: j.results }; }
+  catch { return { ok: false, problems: [`canary did not run: ${r.out.slice(-300)}`] }; }
+}
+
+let policyOkAt = 0;
+/** Fail closed: true only if the network policy was verified within the last POLICY_RECHECK_SEC seconds. */
+export async function policyHolds(c: OrchestratorConfig, log = console.error): Promise<boolean> {
+  const fresh = Number(process.env.POLICY_RECHECK_SEC ?? 60) * 1000;
+  if (process.env.RUNNER_NETWORK_POLICY === 'off-unsafe-dev-only') return true;
+  if (Date.now() - policyOkAt < fresh) return true;
+  const v = await verifyPolicy(c);
+  if (v.ok) { policyOkAt = Date.now(); return true; }
+  policyOkAt = 0;
+  log(`Not claiming runs: the job network policy is not in place (${v.problems.join('; ')}). Run scripts/install-runner-firewall.sh on the Docker host.`);
+  return false;
+}
+
 /** Claim one run and execute it in a disposable container. Returns false when nothing was queued. */
 export async function claimAndLaunch(c: OrchestratorConfig): Promise<boolean> {
+  if (!(await policyHolds(c))) return false;
   const r = await api(c, '/api/runner/claim', c.secret, { name: c.name });
   if (r.status === 204) return false;
   if (!r.ok) throw new Error(`claim failed: ${r.status}`);
@@ -65,7 +94,7 @@ export async function claimAndLaunch(c: OrchestratorConfig): Promise<boolean> {
   const runId = JSON.parse(Buffer.from(token.split('.')[1], 'base64url').toString()).sub as string;
   const args = jobArgs(c, runId);
   const name = args[args.indexOf('--name') + 1];
-  const res = await docker(c, args, jobEnv(c, token), (c.limits.timeoutMin + (c.limits.graceMin ?? 2)) * 60e3);
+  const res = await docker(c, args, jobEnv(c), (c.limits.timeoutMin + (c.limits.graceMin ?? 2)) * 60e3, token);
   if (res.timedOut) await docker(c, ['rm', '-f', name]);   // past the deadline: stop and remove the container
   // If the job did not report (crash, OOM, timeout, killed), fail the run with what we know.
   const still = await api(c, '/api/runner/job', token);

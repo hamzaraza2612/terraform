@@ -1,7 +1,8 @@
 # Bunyaad SaaS, full stack on one machine: Postgres, API + web app, worker, runner orchestrator.
 #   ./scripts/setup-env.sh                  # once: writes .env with fresh secrets
 #   docker compose up -d --build
-#   sudo ./scripts/runner-firewall.sh       # network policy for job containers (after every reboot)
+#   sudo ./scripts/install-runner-firewall.sh   # once: job network policy as a boot service (systemd)
+#   The orchestrator verifies that policy before every claim; without it, no run starts (fail closed).
 #   open http://localhost:8080              (TLS reverse proxy in front for a public server: docs/OPERATIONS.md)
 #
 # Security layout
@@ -119,6 +120,9 @@ networks:
   egress: {}                # internet: cloud APIs, provider registry, GitHub, Paddle
   jobs:
     name: bunyaad_jobs        # the orchestrator attaches job containers to this network by name
+    enable_ipv6: false
+    driver_opts:
+      com.docker.network.bridge.name: bny-jobs0        # scripts/runner-firewall.sh matches this bridge for IPv6
     ipam:
       config:
         - subnet: 172.29.0.0/24
