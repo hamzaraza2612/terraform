@@ -114,7 +114,32 @@ def run(pg, scheme):
     chk(pg.get_attribute('#impact', 'aria-pressed') == 'true', f'[{scheme}] Changes toggle works from the keyboard')
     chk(not errs, f'[{scheme}] no page errors during checks {errs[:2]}')
 
+def no_blink(b):
+    """Real (non-overlay) scrollbars: selecting, deselecting, zooming and resizing must never make the
+    canvas scrollbars flicker, and selecting a resource must not change the zoom after Fit."""
+    pg = b.new_page(viewport={'width': 1440, 'height': 900}); pg.route('**/*fonts*', lambda r: r.abort())
+    pg.goto(APP); pg.wait_for_timeout(500); go(pg, 'design'); pg.click('#fit'); pg.wait_for_timeout(200)
+    pg.evaluate("""()=>{window.__fl=[];const s=document.getElementById('scroll');const st=()=>(s.offsetWidth-s.clientWidth)+'/'+(s.offsetHeight-s.clientHeight);
+      let last=st();const t=()=>{const x=st();if(x!==last){window.__fl.push(last+'->'+x);last=x}if(!window.__stop)requestAnimationFrame(t)};t()}""")
+    z0 = pg.evaluate('BNY.S.z')
+    nodes = pg.locator('#nodes .node')
+    for i in range(min(5, nodes.count())):
+        nodes.nth(i).click(); pg.wait_for_timeout(200)
+        chk(abs(pg.evaluate('BNY.S.z') - z0) < .001, f'selecting resource {i+1} keeps the zoom after Fit')
+    pg.mouse.click(700, 300); pg.wait_for_timeout(250)
+    for w in [1366, 1280, 1536, 1440]:
+        pg.set_viewport_size({'width': w, 'height': 900}); pg.wait_for_timeout(250)
+    fl = pg.evaluate('window.__fl')
+    chk(not fl, f'canvas scrollbars never flicker after Fit (select, deselect, resize) {fl[:6]}')
+    pg.click('#zi'); pg.click('#zi'); pg.wait_for_timeout(200)
+    pg.evaluate('window.__fl=[]')
+    nodes.nth(0).click(); pg.wait_for_timeout(250); pg.mouse.click(5, 5); pg.wait_for_timeout(250)
+    fl = pg.evaluate('window.__fl')
+    chk(len(fl) <= 2, f'zoomed in: opening and closing the side panel changes scrollbars at most once each way {fl}')
+    pg.close()
+
 with sync_playwright() as p:
+    sb = p.chromium.launch(ignore_default_args=['--hide-scrollbars']); no_blink(sb); sb.close()
     b = p.chromium.launch()
     for scheme in ['light', 'dark']:
         pg = b.new_page(viewport={'width': 1440, 'height': 900}, color_scheme=scheme)
