@@ -1,7 +1,17 @@
-# Bunyaad SaaS, full stack on one machine: Postgres, API + web app, worker.
+# Bunyaad SaaS, full stack on one machine: Postgres, API + web app, worker, runner.
 #   ./scripts/setup-env.sh      # once: writes .env with fresh secrets
 #   docker compose up -d --build
-#   open http://localhost:8080
+#   open http://localhost:8080   (put a TLS reverse proxy in front for a public server; see docs/OPERATIONS.md)
+#
+# Security layout
+#   data    network: db, api, worker. Internal only: Postgres is never published and runners cannot reach it.
+#   runners network: api and runner. The runner executes customer OpenTofu code, so it gets only the API
+#                    address and RUNNER_POOL_SECRET; no database password, no MASTER_KEY, no signing key.
+x-limits: &logging
+  logging:
+    driver: json-file
+    options: { max-size: "10m", max-file: "5" }
+
 services:
   db:
     image: postgres:16-alpine
@@ -11,11 +21,14 @@ services:
       POSTGRES_PASSWORD: ${DB_PASSWORD:?run scripts/setup-env.sh first}
     volumes:
       - pgdata:/var/lib/postgresql/data
+    networks: [data]
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U bunyaad -d bunyaad"]
       interval: 5s
       retries: 20
+    stop_grace_period: 30s
     restart: unless-stopped
+    <<: *logging
 
   api:
     build: { context: ., dockerfile: apps/api/Dockerfile, target: app }
@@ -26,23 +39,63 @@ services:
       APP_DATABASE_URL: postgres://bunyaad_app:${APP_DB_PASSWORD}@db:5432/bunyaad
       PORT: "8080"                         # inside the container; PORT in .env only picks the port on your machine
     ports:
-      - "${PORT:-8080}:8080"
+      - "${BIND_ADDRESS:-0.0.0.0}:${PORT:-8080}:8080"
+    networks: [data, runners, egress]
     depends_on:
       db: { condition: service_healthy }
+    deploy:
+      resources: { limits: { cpus: "2", memory: 1g } }
+    stop_grace_period: 20s
     restart: unless-stopped
+    <<: *logging
 
   worker:
+    # Schedules drift checks, reaps stuck runs and syncs prices. It never executes customer code.
     build: { context: ., dockerfile: apps/api/Dockerfile, target: worker }
     image: bunyaad-worker:latest
     env_file: .env
     environment:
       DATABASE_URL: postgres://bunyaad:${DB_PASSWORD}@db:5432/bunyaad
       APP_DATABASE_URL: postgres://bunyaad_app:${APP_DB_PASSWORD}@db:5432/bunyaad
-      PUBLIC_URL: http://api:8080          # runners reach the state backend inside the compose network
+      PUBLIC_URL: http://api:8080
+      RUNNER_MODE: pool
+    networks: [data, egress]
     depends_on:
       db: { condition: service_healthy }
       api: { condition: service_started }
+    deploy:
+      resources: { limits: { cpus: "1", memory: 512m } }
     restart: unless-stopped
+    <<: *logging
+
+  runner:
+    # Executes plan/apply/drift runs. Only two settings, on purpose (see the header).
+    build: { context: ., dockerfile: apps/api/Dockerfile, target: runner }
+    image: bunyaad-runner:latest
+    command: ["node", "dist/runner-pool.js"]
+    environment:
+      BUNYAAD_URL: http://api:8080
+      RUNNER_POOL_SECRET: ${RUNNER_POOL_SECRET:?run scripts/setup-env.sh again to add RUNNER_POOL_SECRET}
+      NODE_ENV: production
+    networks: [runners, egress]
+    depends_on:
+      api: { condition: service_started }
+    read_only: true
+    tmpfs: ["/tmp:size=1g,mode=1777"]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    deploy:
+      replicas: ${RUNNER_REPLICAS:-1}
+      resources: { limits: { cpus: "1", memory: 2g, pids: 512 } }
+    restart: unless-stopped
+    <<: *logging
+
+networks:
+  data:
+    internal: true          # no route out, nothing published: Postgres stays private
+  runners:
+    internal: true          # runner <-> api only
+  egress: {}                # internet: cloud APIs, provider registry, GitHub, Paddle
 
 volumes:
   pgdata:

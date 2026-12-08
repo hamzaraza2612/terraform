@@ -30,6 +30,11 @@ export function checkSettings(): Finding[] {
   add(set('APP_DATABASE_URL') || set('APP_DB_PASSWORD'), 'App database role password is set', 'Set APP_DB_PASSWORD (role bunyaad_app, subject to row-level security)');
   add(set('DB_SSL_CA') ? existsSync(env.DB_SSL_CA!) : false, 'Database TLS CA bundle is set and present', 'Set DB_SSL_CA to the RDS CA bundle path (the image ships /app/rds-ca.pem)', 'WARN');
 
+  const rm = env.RUNNER_MODE ?? 'docker';
+  add(rm !== 'local' || !prod, 'Customer code never runs inside the worker (RUNNER_MODE is not local)',
+    'Use RUNNER_MODE=pool with the compose "runner" service, or ecs on AWS. local would run customer OpenTofu next to the database password and MASTER_KEY');
+  if (rm === 'pool') add((env.RUNNER_POOL_SECRET ?? '').length >= 24, 'RUNNER_POOL_SECRET is set (24+ characters)', 'Run scripts/setup-env.sh again; it adds the secret without touching other settings');
+
   const ep = env.EMAIL_PROVIDER ?? 'log';
   add(ep === 'resend' && set('RESEND_API_KEY'), 'Email is sent through Resend', ep === 'ses'
     ? 'EMAIL_PROVIDER=ses is not implemented: emails would only be logged. Use resend'

@@ -2,7 +2,9 @@ import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import { one, withOrg } from '../db.js';
 import { HttpError } from '../auth.js';
-import { verifyRunnerToken } from '../keys.js';
+import { runnerToken, verifyRunnerToken } from '../keys.js';
+import { config } from '../config.js';
+import { createHash, timingSafeEqual } from 'node:crypto';
 import { appendLogs, buildJob, finishRun } from '../runs.js';
 
 // Managed runner tasks (one ECS task per run) use a token that names exactly one run.
@@ -15,7 +17,26 @@ async function runOf(req: FastifyRequest): Promise<{ runId: string; orgId: strin
   return { runId, orgId: r.org_id };
 }
 
+/** Constant-time check of the shared pool secret (pool runners in docker compose). */
+function poolAuthorized(req: FastifyRequest): boolean {
+  const secret = config.runner.poolSecret;
+  const h = req.headers.authorization ?? '';
+  if (secret.length < 24 || !h.startsWith('Bearer ')) return false;
+  const a = createHash('sha256').update(h.slice(7)).digest(), b = createHash('sha256').update(secret).digest();
+  return timingSafeEqual(a, b);
+}
+
 export default async function routes(app: FastifyInstance) {
+  // Pool runners hold only the pool secret. Each claim hands back a token for exactly one run;
+  // everything else (job, logs, finish) uses that one-run token, exactly like an ECS task.
+  app.post('/api/runner/claim', async (req, reply) => {
+    if (!poolAuthorized(req)) throw new HttpError(401, 'unauthenticated', 'Runner pool secret required');
+    const { name } = z.object({ name: z.string().max(80).regex(/^[\w.-]+$/) }).parse(req.body ?? {});
+    const c = await one('SELECT * FROM claim_run($1, NULL)', [`pool:${name}`]);
+    if (!c?.run_id) return reply.status(204).send();
+    return { token: await runnerToken(c.run_id, config.runner.timeoutMin + 15) };
+  });
+
   app.get('/api/runner/job', async (req) => {
     const { runId, orgId } = await runOf(req);
     return { job: await withOrg(orgId, tx => buildJob(tx, runId)) };
