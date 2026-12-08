@@ -1,6 +1,6 @@
 // ---------- App shell: top bar, project tabs, global menu, routing, help, code page, dashboard ----------
 // Project pages show tabs across the top and use the full width; account-level pages show a side menu.
-const PTABS = [['overview', 'Overview'], ['design', 'Diagram'], ['code', 'Code'], ['security', 'Issues'], ['cost', 'Cost'],
+const PTABS = [['overview', 'Overview'], ['design', 'Diagram'], ['code', 'Code'], ['security', 'Checks'], ['cost', 'Cost'],
   ['changes', 'Changes'], ['deploy', 'Deploy'], ['drift', 'Drift'], ['activity', 'Activity'], ['settings', 'Settings']];
 const GPAGES = ['projects', 'catalog', 'modules', 'team', 'billing'];
 const inProject = () => !GPAGES.includes(S.page);
@@ -161,7 +161,7 @@ function saveBlob(blob, name) { const a = document.createElement('a'); a.href = 
 function pOverview() {
   const t = total(S.env), B = S.proj.budget, sc = score(), hi = sevCount('high'), me = sevCount('med'), lo = sevCount('low');
   const grade = sc >= 90 ? 'A' : sc >= 80 ? 'B' : sc >= 65 ? 'C' : sc >= 50 ? 'D' : 'F';
-  const gcol = sc >= 80 ? 'var(--ok)' : sc >= 65 ? 'var(--warn)' : 'var(--crit)';
+  const gcol = scoreCol(sc);
   const D = planDiff(), nc = nChanges(D), V = vis();
   const rows = S.nodes.map(n => [n, price(n)]).filter(r => r[1] > 0).sort((a, b) => b[1] - a[1]);
   const byCat = {}; for (const [n, p] of rows) { const c = E(n)?.cat || 'other'; byCat[c] = (byCat[c] || 0) + p; }
@@ -181,9 +181,9 @@ function pOverview() {
   ${empty ? `<div class="card dash-empty"><h2>Start your design</h2><p class="muted">Pick a blueprint, describe what you need in one sentence, or add services one by one. Code, price and checks appear as you go.</p>
     <div class="acts"><button class="btn pri" data-page="design">Open the diagram</button><button class="btn" data-sh="cmd">Add a service</button></div></div>` : ''}
   <div class="dgrid">
-   <div class="card dk health"><div class="ring"><svg viewBox="0 0 80 80" width="88" height="88" aria-hidden="true"><circle cx="40" cy="40" r="34" fill="none" stroke="var(--soft2)" stroke-width="8"/><circle cx="40" cy="40" r="34" fill="none" stroke="${gcol}" stroke-width="8" stroke-linecap="round" stroke-dasharray="${dash} ${R}" transform="rotate(-90 40 40)"/></svg><div class="ring-v"><b${sc >= 100 ? ' style="font-size:19px"' : ''}>${sc}</b><small>/100</small></div></div>
-    <div><div class="dk-l">Health</div><div class="dk-v">Grade ${grade}</div><div class="dk-s">${hi ? `Fix ${hi} high issue${hi > 1 ? 's' : ''} to gain ${fixGain} points` : POL.length ? 'No high issues. Medium ones are next.' : 'No issues found.'}</div></div></div>
-   <button class="card dk" data-page="security"><div class="dk-l">Open issues</div><div class="dk-v">${POL.length}</div><div class="sevs"><span class="pill h">${hi} high</span><span class="pill m">${me} medium</span><span class="pill">${lo} low</span></div></button>
+   <div class="card dk health"><div class="ring"><svg viewBox="0 0 80 80" width="88" height="88" aria-hidden="true"><circle cx="40" cy="40" r="34" fill="none" stroke="var(--soft2)" stroke-width="8"/><circle cx="40" cy="40" r="34" fill="none" stroke="${gcol}" stroke-width="8" stroke-linecap="round" stroke-dasharray="${dash} ${R}" transform="rotate(-90 40 40)"/></svg><div class="ring-v"><b${sc >= 100 ? ' style="font-size:20px"' : ''}>${sc}</b><small>/100</small></div></div>
+    <div><div class="dk-l">Health</div><div class="dk-v">Grade ${grade}</div><div class="dk-s">${hi ? `Fix ${hi} high finding${hi > 1 ? 's' : ''} to gain ${fixGain} points` : POL.length ? 'No high findings. Medium ones are next.' : 'No findings.'}</div></div></div>
+   <button class="card dk" data-page="security"><div class="dk-l">Open findings</div><div class="dk-v">${POL.length}</div><div class="sevs">${hi ? `<span class="pill h">${hi} high</span>` : ''}${me ? `<span class="pill m">${me} medium</span>` : ''}${lo ? `<span class="pill">${lo} low</span>` : ''}</div></button>
    <button class="card dk" data-page="cost"><div class="dk-l">Monthly cost · ${S.env}</div><div class="dk-v">${money(t)}</div>${B ? `<div class="bar"><i style="width:${Math.min(100, t / B * 100)}%;background:${t > B ? 'var(--crit)' : 'var(--acc)'}"></i></div><div class="dk-s">${t > B ? `${money(t - B)} over` : `${Math.round(t / B * 100)}% of`} the ${money(B)} budget</div>` : '<div class="dk-s">No budget set</div>'}</button>
    <button class="card dk" data-page="${CLOUD.on ? 'design' : 'changes'}"><div class="dk-l">${CLOUD.on ? 'Resources' : 'Pending changes'}</div><div class="dk-v">${CLOUD.on ? V.length : nc}</div><div class="dk-s">${CLOUD.on ? `${Object.keys(byCat).length} kinds of service` : `${D.add.length} add · ${D.upd.length} change · ${D.del.length} remove`}</div></button>
   </div>
@@ -267,7 +267,7 @@ function pChanges() {
   const D = planDiff(), nc = nChanges(D), row = (sym, cls, n, what) => `<div class="li" style="grid-template-columns:24px minmax(0,1fr) auto"><b class="${cls}" style="text-align:center">${sym}</b><p><span class="mono">${esc(tf(n.type))}.${esc(n.name.replace(/-/g, '_'))}</span><small>${esc(E(n)?.label || '')}</small></p><small class="muted">${what}</small></div>`;
   $('main').innerHTML = `<div class="page">${pageHead('Changes', `What changed on the board since version ${CLOUD.version || 0}. Save to keep it, then open a pull request or run a plan.`,
     `<button class="btn" data-cl="save"${nc ? '' : ' disabled'}>Save as version ${(CLOUD.version || 0) + 1}</button><button class="btn pri" data-page="deploy">Pull request &amp; runs</button>`)}
-   <div class="grid g4" style="margin-bottom:14px"><div class="card kpi"><div class="l">To add</div><div class="v dn">+${D.add.length}</div></div><div class="card kpi"><div class="l">To change</div><div class="v">~${D.upd.length}</div></div><div class="card kpi"><div class="l">To remove</div><div class="v up">−${D.del.length}</div></div><div class="card kpi"><div class="l">Checks</div><div class="v">${sevCount('high')}</div><div class="s">high-severity issues</div></div></div>
+   <div class="grid g4" style="margin-bottom:14px"><div class="card kpi"><div class="l">To add</div><div class="v dn">+${D.add.length}</div></div><div class="card kpi"><div class="l">To change</div><div class="v">~${D.upd.length}</div></div><div class="card kpi"><div class="l">To remove</div><div class="v up">−${D.del.length}</div></div><div class="card kpi"><div class="l">Checks</div><div class="v">${sevCount('high')}</div><div class="s">high-severity findings</div></div></div>
    <div class="card"><div class="hd"><div><h2>Changed resources</h2><small>${nc ? `${nc} unsaved change${nc > 1 ? 's' : ''}` : 'Everything on the board is saved.'}</small></div></div><div class="bd"><div class="list">
    ${D.add.map(n => row('+', 'dn', n, 'new')).join('')}${D.upd.map(n => row('~', '', n, 'settings changed')).join('')}${D.del.map(n => row('−', 'up', n, 'removed')).join('') || (nc ? '' : '<div class="empty">No changes since the last save.</div>')}
    </div></div></div></div>`;
@@ -300,6 +300,6 @@ function pActivity() {
   const ev = (CLOUD.audit || []).filter(a => !pid || a.target_id === pid || a.meta?.project === pid || ['run', 'environment', 'variable'].includes(a.target_type));
   $('main').innerHTML = `<div class="page">${pageHead('Activity', 'Who changed what, and when. Recorded on the server; nobody can edit or delete it.', admin ? `<a class="btn" href="${orgUrl('/audit?format=csv')}">Export CSV</a>` : '')}
    <div class="card"><div class="bd scrollx">${admin ? `<table class="tbl"><thead><tr><th>When</th><th>Who</th><th>What</th><th>Details</th></tr></thead><tbody>
-   ${ev.slice(0, 200).map(a => `<tr><td style="white-space:nowrap">${when(a.at)}</td><td>${esc(a.actor || a.actor_kind)}</td><td class="mono" style="font-size:12.5px">${esc(a.action)}</td><td class="muted">${esc(Object.entries(a.meta || {}).map(([k, v]) => `${k}: ${typeof v === 'object' ? JSON.stringify(v) : v}`).join(' · ').slice(0, 140))}</td></tr>`).join('') || '<tr><td colspan="4" class="muted">Nothing recorded yet.</td></tr>'}
+   ${ev.slice(0, 200).map(a => `<tr><td style="white-space:nowrap">${when(a.at)}</td><td>${esc(a.actor || a.actor_kind)}</td><td class="mono" style="font-size:13px">${esc(a.action)}</td><td class="muted">${esc(Object.entries(a.meta || {}).map(([k, v]) => `${k}: ${typeof v === 'object' ? JSON.stringify(v) : v}`).join(' · ').slice(0, 140))}</td></tr>`).join('') || '<tr><td colspan="4" class="muted">Nothing recorded yet.</td></tr>'}
    </tbody></table>` : '<div class="empty">Only owners and admins can see the activity log.</div>'}</div></div></div>`;
 }

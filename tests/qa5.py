@@ -67,7 +67,11 @@ with sync_playwright() as p:
     pg.goto(APP);pg.wait_for_timeout(500)
     _go(pg,'design');pg.wait_for_timeout(300)
     labels=pg.evaluate("[...document.querySelectorAll('.elab')].map(x=>x.textContent)")
-    chk({'LB listener','Register target','Route table association'}<=set(labels),'template labels '+str(labels))
+    chk({'LB listener','Register target'}<=set(labels) and 'Route table association' not in labels,'key links labelled, plumbing hidden '+str(labels))
+    pg.click('#links');pg.wait_for_timeout(100)
+    labels=pg.evaluate("[...document.querySelectorAll('.elab')].map(x=>x.textContent)")
+    chk({'LB listener','Register target','Route table association'}<=set(labels),'template labels with All links '+str(labels))
+    pg.click('#links')
     F=pg.evaluate("BNY.files()");validate(F,'aws web template')
     m=F['main.tf']
     for s in ['resource "aws_lb_listener" "https"','certificate_arn','resource "aws_lb_target_group_attachment"','resource "aws_route_table_association"','nat_gateway_id','db_subnet_group_name']:

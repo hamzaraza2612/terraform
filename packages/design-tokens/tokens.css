@@ -66,7 +66,8 @@
   --font-sans: "Geist", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
   --font-mono: "Geist Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
 
-  /* 7 sizes only. Body is 14. */
+  /* 7 sizes, plus 11px only for dense canvas tags (node change tags, edge labels). Body is 14. */
+  --text-2xs: 11px;  --leading-2xs: 14px;
   --text-xs:  12px;  --leading-xs:  16px;  /* badges, captions, canvas sublabels */
   --text-sm:  13px;  --leading-sm:  18px;  /* secondary text, table cells, code */
   --text-md:  14px;  --leading-md:  20px;  /* body, inputs, buttons */
