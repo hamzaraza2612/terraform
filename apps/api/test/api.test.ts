@@ -902,3 +902,85 @@ test('plan file parser: malformed, oversized, bomb-like and unsupported inputs a
   assert.equal(x.run.status, 'failed'); assert.match(x.run.summary.error, /unsupported action/);
   assert.equal((await P.approve(rid, { plan_sha256: 'a'.repeat(64) })).status, 409);
 });
+
+test('cloud identity: plan gets a read-only role bound to phase:plan, apply gets the write role only after approval (AWS trust emulated)', async () => {
+  const { createLocalJWKSet, jwtVerify } = await import('jose');
+  const { runnerToken } = await import('../src/keys.js');
+  const P = await teamProject('ident@example.com', 'ident');
+  const envs = (await P.u.c.get(P.base)).body.environments;
+  const dev = envs.find((e: any) => e.name === 'dev');
+  const WRITE = 'arn:aws:iam::123456789012:role/bunyaad-apply', READ = 'arn:aws:iam::123456789012:role/bunyaad-plan';
+  await ownerPool.query(`UPDATE runs SET status = 'canceled' WHERE status = 'queued'`);
+
+  // write role alone: plans refuse to run (no silent fallback to write access)
+  assert.equal((await P.u.c.patch(`${P.base}/environments/${dev.id}`, { cloud_auth: { aws_role_arn: WRITE } })).status, 200);
+  const r0 = await P.run('dev', 'plan');
+  await runOnce();
+  const x0 = (await P.get(r0)).run;
+  assert.equal(x0.status, 'failed'); assert.match(x0.summary.error, /no read-only plan identity/);
+  // the plan identity must differ from the write identity
+  assert.equal((await P.u.c.patch(`${P.base}/environments/${dev.id}`, { cloud_auth: { aws_role_arn: WRITE, aws_plan_role_arn: WRITE } })).status, 400);
+  assert.equal((await P.u.c.patch(`${P.base}/environments/${dev.id}`, { cloud_auth: { aws_role_arn: WRITE, aws_plan_role_arn: READ } })).status, 200);
+
+  const jwks = createLocalJWKSet((await app.inject({ method: 'GET', url: '/.well-known/jwks.json' })).json());
+  const jobFor = async (rid: string) => {
+    await ownerPool.query(`UPDATE runs SET status = 'canceled' WHERE status = 'queued' AND id <> $1`, [rid]);
+    const c = (await ownerPool.query(`SELECT * FROM claim_run('ident', NULL)`)).rows[0];
+    assert.equal(c.run_id, rid);
+    return (await app.inject({ method: 'GET', url: '/api/runner/job', headers: { authorization: `Bearer ${await runnerToken(rid, 5)}` } })).json().job;
+  };
+  // plan phase of an apply: read-only role only; the write role is not in the job at all
+  const rid = await P.run('dev', 'apply');
+  const pj = await jobFor(rid);
+  assert.equal(pj.phase, 'plan');
+  assert.equal(pj.cloud_auth.aws_role_arn, READ);
+  assert.ok(!JSON.stringify(pj).includes('bunyaad-apply'), 'write role never reaches the plan phase');
+  const pc = (await jwtVerify(pj.oidc.token, jwks, { issuer: process.env.PUBLIC_URL, audience: 'sts.amazonaws.com' })).payload;
+  const slug = (await ownerPool.query(`SELECT slug FROM orgs WHERE id = $1`, [P.u.org])).rows[0].slug;
+  assert.equal(pc.sub, `org:${slug}:project:ident:env:dev:phase:plan`);
+  assert.equal(pc.phase, 'plan');
+
+  // a local stand-in for AWS STS + IAM: exact-subject trust policies and a read-only permission set
+  const roles: Record<string, { sub: string; allow: RegExp }> = {
+    [READ]: { sub: `org:${slug}:project:ident:env:dev:phase:plan`, allow: /^(ec2:Describe|s3:Get|s3:List|iam:Get)/ },
+    [WRITE]: { sub: `org:${slug}:project:ident:env:dev:phase:apply`, allow: /.*/ },
+  };
+  const assume = async (token: string, role: string) => {
+    const { payload } = await jwtVerify(token, jwks, { issuer: process.env.PUBLIC_URL, audience: 'sts.amazonaws.com' });
+    if (payload.sub !== roles[role].sub) throw new Error('AccessDenied: not authorized to perform sts:AssumeRoleWithWebIdentity');
+    return (action: string) => roles[role].allow.test(action);
+  };
+  const planCan = await assume(pj.oidc.token, READ);
+  assert.equal(planCan('ec2:DescribeInstances'), true);
+  assert.equal(planCan('s3:DeleteBucket'), false, 'plan identity cannot write');
+  assert.equal(planCan('ec2:RunInstances'), false);
+  await assert.rejects(assume(pj.oidc.token, WRITE), /AccessDenied/, 'plan token cannot assume the apply role');
+
+  // hand back a real plan, then the apply phase gets the write role with a phase:apply token
+  const { execute } = await import('../src/runner/execute.js');
+  const res = await execute(pj, { mode: 'local', image: '', tofuBin: 'tofu', workRoot: '/tmp/bunyaad-ident', timeoutMin: 5 }, () => {});
+  const up = await app.inject({ method: 'POST', url: '/api/runner/plan', payload: { plan: res.plan!.toString('base64') }, headers: { authorization: `Bearer ${await runnerToken(rid, 5)}` } });
+  assert.equal(up.json().status, 'queued');                     // dev: approved automatically, apply phase next
+  const aj = await jobFor(rid);
+  assert.equal(aj.phase, 'apply');
+  assert.equal(aj.cloud_auth.aws_role_arn, WRITE);
+  assert.ok(!('aws_plan_role_arn' in aj.cloud_auth));
+  const ac = (await jwtVerify(aj.oidc.token, jwks, { issuer: process.env.PUBLIC_URL, audience: 'sts.amazonaws.com' })).payload;
+  assert.equal(ac.sub, `org:${slug}:project:ident:env:dev:phase:apply`);
+  const applyCan = await assume(aj.oidc.token, WRITE);
+  assert.equal(applyCan('s3:DeleteBucket'), true);
+  await assert.rejects(assume(aj.oidc.token, READ), /AccessDenied/, 'tokens are bound to one phase');
+  // another environment's token is useless here
+  const stg = envs.find((e: any) => e.name === 'staging');
+  await P.u.c.patch(`${P.base}/environments/${stg.id}`, { cloud_auth: { aws_role_arn: WRITE, aws_plan_role_arn: READ } });
+  const r2 = await P.run('staging', 'plan');
+  const sj = await jobFor(r2);
+  await assert.rejects(assume(sj.oidc.token, READ), /AccessDenied/, 'staging token cannot use the dev plan role');
+  await ownerPool.query(`UPDATE runs SET status = 'canceled' WHERE status IN ('queued','running')`);
+
+  // Oracle / DigitalOcean: no federated read-only identity, so managed applies are refused
+  const oci = (await P.u.c.post(`/api/orgs/${P.u.org}/projects`, { name: 'oci-x', cloud: 'oci' })).body.project.id;
+  await P.u.c.post(`/api/orgs/${P.u.org}/projects/${oci}/versions`, { graph: { nodes: [{}] }, files: FILES, base_version: 0 });
+  const o = await P.u.c.post(`/api/orgs/${P.u.org}/projects/${oci}/runs`, { environment: 'dev', kind: 'apply' });
+  assert.equal(o.status, 400); assert.equal(o.body.error, 'unsupported_managed');
+});

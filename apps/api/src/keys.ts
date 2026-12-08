@@ -31,10 +31,12 @@ export async function keys() {
 }
 
 /** OIDC identity token for one run, accepted by AWS STS, Azure AD and GCP workload identity. */
-export async function runIdentityToken(c: { orgSlug: string; project: string; env: string; kind: string; runId: string; audience: string }) {
+// Subject binds the token to org, project, environment and execution phase. Cloud trust policies match it
+// exactly: the read-only role trusts ":phase:plan", the write role only ":phase:apply" (docs/CLOUD_IDENTITY.md).
+export async function runIdentityToken(c: { orgSlug: string; project: string; env: string; kind: string; phase: 'plan' | 'apply'; runId: string; audience: string }) {
   const k = await keys();
-  const sub = `org:${c.orgSlug}:project:${c.project}:env:${c.env}:run:${c.kind}`;
-  return new SignJWT({ run_id: c.runId, run_kind: c.kind, environment: c.env, project: c.project, org: c.orgSlug })
+  const sub = `org:${c.orgSlug}:project:${c.project}:env:${c.env}:phase:${c.phase}`;
+  return new SignJWT({ run_id: c.runId, run_kind: c.kind, phase: c.phase, environment: c.env, project: c.project, org: c.orgSlug })
     .setProtectedHeader({ alg: 'RS256', kid: k.kid, typ: 'JWT' })
     .setIssuer(config.publicUrl).setSubject(sub).setAudience(c.audience)
     .setIssuedAt().setNotBefore('0s').setExpirationTime('1h').setJti(crypto.randomUUID())

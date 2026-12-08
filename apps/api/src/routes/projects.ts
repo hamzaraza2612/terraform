@@ -191,7 +191,12 @@ export default async function routes(app: FastifyInstance) {
         azure_client_id: z.string().uuid().optional(), azure_tenant_id: z.string().uuid().optional(), azure_subscription_id: z.string().uuid().optional(),
         gcp_workload_provider: z.string().regex(/^projects\/\d+\/locations\/global\/workloadIdentityPools\/[\w-]+\/providers\/[\w-]+$/).optional(),
         gcp_service_account: z.string().email().optional(),
-      }).strict().optional(),
+        // read-only identities used before approval (plan, drift, plan phase of apply/destroy)
+        aws_plan_role_arn: z.string().regex(/^arn:aws[a-z-]*:iam::\d{12}:role\/[\w+=,.@\/-]+$/).optional(),
+        azure_plan_client_id: z.string().uuid().optional(),
+        gcp_plan_service_account: z.string().email().optional(),
+      }).strict().refine(a => !(a.aws_plan_role_arn && a.aws_plan_role_arn === a.aws_role_arn) && !(a.azure_plan_client_id && a.azure_plan_client_id === a.azure_client_id)
+        && !(a.gcp_plan_service_account && a.gcp_plan_service_account === a.gcp_service_account), 'The plan identity must be a different, read-only identity').optional(),
       agent_pool_id: Uuid.nullable().optional(),
       drift_hours: z.number().int().min(1).max(24 * 7).nullable().optional(),
     }).parse(req.body);

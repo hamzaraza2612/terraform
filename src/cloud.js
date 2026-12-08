@@ -164,9 +164,11 @@ CPAGES.deploy = function () {
   if (!CLOUD.vars) { CLOUD.vars = {}; Promise.all(CLOUD.envs.map(e => api('GET', projUrl(`/environments/${e.id}/variables`)).then(r => { CLOUD.vars[e.id] = r.variables; }).catch(() => { CLOUD.vars[e.id] = []; }))).then(() => S.page === 'deploy' && render()); }
   const g = CLOUD.git, conn = g?.connections || [];
   const hi = sevCount('high'), med = sevCount('med'), low = sevCount('low');
-  const authFields = { aws: [['aws_role_arn', 'AWS role ARN', 'arn:aws:iam::123456789012:role/bunyaad-deploy']],
-    azure: [['azure_client_id', 'Client ID', ''], ['azure_tenant_id', 'Tenant ID', ''], ['azure_subscription_id', 'Subscription ID', '']],
-    gcp: [['gcp_workload_provider', 'Workload identity provider', 'projects/123/locations/global/workloadIdentityPools/bunyaad/providers/bunyaad'], ['gcp_service_account', 'Service account', '']] }[P.cloud] || [];
+  // Two identities per environment: a read-only one for plans (customer code runs before approval) and a
+  // write one that is used only for an approved apply. Subjects end in :phase:plan / :phase:apply.
+  const authFields = { aws: [['aws_plan_role_arn', 'Plan role ARN (read-only)', 'arn:aws:iam::123456789012:role/bunyaad-plan'], ['aws_role_arn', 'Apply role ARN', 'arn:aws:iam::123456789012:role/bunyaad-apply']],
+    azure: [['azure_plan_client_id', 'Plan client ID (Reader)', ''], ['azure_client_id', 'Apply client ID', ''], ['azure_tenant_id', 'Tenant ID', ''], ['azure_subscription_id', 'Subscription ID', '']],
+    gcp: [['gcp_workload_provider', 'Workload identity provider', 'projects/123/locations/global/workloadIdentityPools/bunyaad/providers/bunyaad'], ['gcp_plan_service_account', 'Plan service account (Viewer)', ''], ['gcp_service_account', 'Apply service account', '']] }[P.cloud] || [];
   $('main').innerHTML = `<div class="page">${pageHead(`Deploy ${esc(P.name)}`, `Version ${CLOUD.version || '·'} saved${isDirty() ? ' · <b>unsaved changes on the board</b>' : ''}. Code goes to Git as a pull request; runs use OpenTofu with short-lived cloud tokens.`,
     `<button class="btn" data-cl="save">${isDirty() ? 'Save changes' : 'Saved'}</button>`)}
   <div class="grid g2" style="margin-bottom:14px">
@@ -198,7 +200,7 @@ CPAGES.deploy = function () {
        <h4 style="margin:14px 0 6px;font-size:13px">Variables</h4>
        ${(CLOUD.vars[e.id] || []).map(v => `<div class="rowx" style="padding:6px 0"><p class="mono" style="font-size:12.5px">${esc(v.name)}<small>${v.sensitive ? 'secret, write-only' : esc(v.value)}</small></p><button type="button" class="btn sm ghost" data-cl="var-del" data-env="${e.id}" data-name="${esc(v.name)}">Delete</button></div>`).join('') || '<p class="muted" style="font-size:12.5px">Loading…</p>'}
        <div class="cl-inline"><input class="inp" name="v_name" placeholder="name, e.g. db_password" aria-label="Variable name"><input class="inp" name="v_value" placeholder="value" aria-label="Variable value"><label class="cl-check" style="margin:0"><input type="checkbox" name="v_secret" checked> secret</label><button type="button" class="btn sm" data-cl="var-add" data-env="${e.id}">Add</button></div>
-       <p class="muted" style="font-size:12px">Trust issuer <span class="mono">${esc(location.origin)}</span> with subject <span class="mono">org:${esc(CLOUD.org.slug)}:project:${esc(P.name)}:env:${esc(e.name)}:*</span>.</p></form></details></div>`).join('')}
+       <p class="muted" style="font-size:12px">Trust issuer <span class="mono">${esc(location.origin)}</span>: the plan identity with subject <span class="mono">org:${esc(CLOUD.org.slug)}:project:${esc(P.name)}:env:${esc(e.name)}:phase:plan</span>, the apply identity with <span class="mono">…:phase:apply</span> only. Without a plan identity, plans refuse to run.</p></form></details></div>`).join('')}
    </div></div></div>
   <div class="card"><div class="hd"><div><h2>Runs</h2><small>Plan shows what will change; apply makes the change. Logs stream live.</small></div><button class="btn sm ghost" data-cl="runs-refresh">Refresh</button></div>
    <div class="bd scrollx"><table class="tbl"><thead><tr><th>When</th><th>Kind</th><th>Environment</th><th>Version</th><th>Status</th><th>Result</th><th></th></tr></thead><tbody>
