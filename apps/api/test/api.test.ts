@@ -482,31 +482,42 @@ test('every table with org_id is behind row-level security; billing events are i
   assert.equal((await appPool.query(`SELECT * FROM billing_events`)).rowCount, 0);
 });
 
-test('pool runner: holds only the pool secret, gets a one-run token, worker refuses local runs in production', async () => {
-  const { claimAndRun } = await import('../src/runner-pool.js');
+test('runner orchestrator: holds the pool secret; each job gets only a one-run token; worker never runs customer code', async () => {
+  const { jobArgs, jobEnv, configFromEnv } = await import('../src/runner-orchestrator.js');
+  const { runWithToken } = await import('../src/runner-task.js');
   const { localRunBlocked } = await import('../src/worker.js');
-  const claim = (secret: string) => app.inject({ method: 'POST', url: '/api/runner/claim', payload: { name: 'pool-1' },
+  const claim = (secret: string) => app.inject({ method: 'POST', url: '/api/runner/claim', payload: { name: 'orch-1' },
     headers: { authorization: `Bearer ${secret}`, 'content-type': 'application/json' } });
   assert.equal((await claim('wrong-secret-of-the-same-length-xx')).statusCode, 401);
   assert.equal((await app.inject({ method: 'POST', url: '/api/runner/claim', payload: { name: 'x' } })).statusCode, 401);
-  const base = `http://127.0.0.1:${PORT}`, secret = process.env.RUNNER_POOL_SECRET!;
-  assert.equal(await claimAndRun(base, secret, 'pool-1', { workRoot: '/tmp/bunyaad-pool-test' }), false);   // nothing queued
+  const secret = process.env.RUNNER_POOL_SECRET!;
   const u = await signup('pool@example.com');
   const pid = (await u.c.post(`/api/orgs/${u.org}/projects`, { name: 'pool', cloud: 'aws' })).body.project.id;
   const pbase = `/api/orgs/${u.org}/projects/${pid}`;
   await u.c.post(`${pbase}/versions`, { graph: { nodes: [{}] }, files: FILES, base_version: 0 });
   const run = (await u.c.post(`${pbase}/runs`, { environment: 'dev', kind: 'plan' })).body.run;
-  assert.equal(await claimAndRun(base, secret, 'pool-1', { workRoot: '/tmp/bunyaad-pool-test' }), true);
-  const done = (await u.c.get(`/api/orgs/${u.org}/runs/${run.id}`)).body.run;
-  assert.equal(done.status, 'succeeded');
-  assert.equal(done.claimed_by ?? 'pool:pool-1', 'pool:pool-1');
+  const c = await claim(secret);
+  assert.equal(c.statusCode, 200);
+  const token = c.json().token as string;
+  // what the orchestrator hands a job container: API address + one-run token, nothing else
+  const cfg = { ...configFromEnv(), apiUrl: 'http://api:8080', jobApiUrl: 'http://api:8080', secret };
+  const args = jobArgs(cfg, run.id), env = jobEnv(cfg, token);
+  assert.ok(!args.join(' ').includes(secret) && !args.join(' ').includes(token), 'no secret or token in docker argv');
+  assert.ok(!Object.values(env).includes(secret), 'pool secret never reaches the job');
+  assert.deepEqual(Object.keys(env).filter(k => !['PATH', 'DOCKER_HOST'].includes(k)).sort(), ['BUNYAAD_RUN_TOKEN', 'BUNYAAD_URL']);
+  for (const f of ['--read-only', '--cap-drop', 'no-new-privileges:true', '--pids-limit', '--memory', '--cpus', '--network', '--rm'])
+    assert.ok(args.includes(f) || args.some(a => a.startsWith(f)), `job container uses ${f}`);
+  assert.equal(args[args.indexOf('--user') + 1], '1000:1000');
+  assert.ok(!args.some(a => a.includes('docker.sock')), 'no Docker socket in the job');
+  // the job (runner-task) completes the run with the token alone
+  const res = await runWithToken(`http://127.0.0.1:${PORT}`, token, { workRoot: '/tmp/bunyaad-pool-test' });
+  assert.equal(res.ok, true);
+  assert.equal((await u.c.get(`/api/orgs/${u.org}/runs/${run.id}`)).body.run.status, 'succeeded');
   // the worker itself never executes customer code in pool mode, nor in local mode in production
   assert.ok(localRunBlocked('pool', true));
   assert.match(localRunBlocked('local', false) ?? '', /refused in production/);
   assert.equal(localRunBlocked('local', true), null);
-  assert.equal(localRunBlocked('ecs', false), null);
 });
-
 test('production protection: prod approval cannot be switched off; environment responses never carry sealed data', async () => {
   const u = await signup('prodguard@example.com');
   const pid = (await u.c.post(`/api/orgs/${u.org}/projects`, { name: 'guard', cloud: 'aws' })).body.project.id;
@@ -749,4 +760,59 @@ test('runner termination during apply: the run fails, the lock is released, the 
   // a new apply gets a fresh plan
   const again = await P.run('prod');
   assert.ok(again);
+});
+
+// ---------------------------------------------------------------- database isolation
+test('database: FORCE RLS everywhere, definer functions run as a no-login role, no tenant context means no rows', async () => {
+  const { withOrg, q } = await import('../src/db.js');
+  const tenantTables = (await ownerPool.query(`SELECT c.relname, c.relforcerowsecurity AS forced FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+    WHERE n.nspname = 'public' AND c.relkind = 'r' AND c.relrowsecurity ORDER BY 1`)).rows;
+  assert.ok(tenantTables.length >= 16);
+  assert.deepEqual(tenantTables.filter((t: any) => !t.forced), [], 'every RLS table is FORCE RLS');
+  // every SECURITY DEFINER function: owned by bunyaad_definer, fixed search_path
+  const fns = (await ownerPool.query(`SELECT p.proname, pg_get_userbyid(p.proowner) AS owner, p.proconfig FROM pg_proc p
+    JOIN pg_namespace n ON n.oid = p.pronamespace WHERE n.nspname = 'public' AND p.prosecdef`)).rows;
+  assert.ok(fns.length >= 11);
+  for (const f of fns) {
+    assert.equal(f.owner, 'bunyaad_definer', `${f.proname} owner`);
+    assert.ok((f.proconfig ?? []).some((c: string) => c.startsWith('search_path=public')), `${f.proname} search_path`);
+  }
+  const role = (await ownerPool.query(`SELECT rolcanlogin, rolbypassrls, rolsuper FROM pg_roles WHERE rolname = 'bunyaad_definer'`)).rows[0];
+  assert.deepEqual(role, { rolcanlogin: false, rolbypassrls: false, rolsuper: false });
+  const app = (await ownerPool.query(`SELECT rolbypassrls, rolsuper FROM pg_roles WHERE rolname = 'bunyaad_app'`)).rows[0];
+  assert.deepEqual(app, { rolbypassrls: false, rolsuper: false });
+  // the app role cannot become the definer role, nor create objects
+  await assert.rejects(q('SET ROLE bunyaad_definer'));
+  await assert.rejects(q('CREATE TABLE public.sneaky (x int)'));
+  await assert.rejects(q('CREATE FUNCTION public.sneaky() RETURNS int LANGUAGE sql AS $$ SELECT 1 $$'));
+  // no tenant context: no rows from any tenant table, and no writes
+  for (const t of tenantTables) assert.equal((await q(`SELECT count(*)::int AS n FROM ${t.relname}`))[0].n, 0, `${t.relname} without tenant`);
+  const anyOrg = (await ownerPool.query('SELECT id FROM orgs LIMIT 1')).rows[0].id;
+  await assert.rejects(q(`INSERT INTO agent_pools (org_id, name, token_hash) VALUES ($1, 'x', 'y')`, [anyOrg]));
+  // privileged functions answer only their narrow question
+  assert.equal((await q('SELECT run_org($1) AS o', ['00000000-0000-0000-0000-000000000000']))[0].o, null);
+  assert.equal((await q('SELECT * FROM resolve_api_token($1)', ['not-a-token'])).length, 0);
+  assert.equal((await q('SELECT * FROM claim_run($1, $2)', ['x', '00000000-0000-0000-0000-000000000000'])).length, 0);
+  assert.equal((await q('SELECT org_by_billing($1, $2, NULL) AS o', ['paddle', 'ctm_nobody']))[0].o, null);
+});
+
+test('database: tenant A cannot read or change tenant B rows, and pooled connections never keep a tenant', async () => {
+  const { withOrg, q } = await import('../src/db.js');
+  const A = await signup('dba@example.com'), B = await signup('dbb@example.com');
+  const pb = (await B.c.post(`/api/orgs/${B.org}/projects`, { name: 'secret-b', cloud: 'gcp' })).body.project.id;
+  await withOrg(A.org, async tx => {
+    assert.equal((await tx.query('SELECT * FROM projects WHERE id = $1', [pb])).rowCount, 0);
+    assert.equal((await tx.query(`UPDATE projects SET name = 'pwned' WHERE id = $1`, [pb])).rowCount, 0);
+    assert.equal((await tx.query('DELETE FROM projects WHERE id = $1', [pb])).rowCount, 0);
+    assert.equal((await tx.query('SELECT * FROM environments WHERE project_id = $1', [pb])).rowCount, 0);
+  });
+  await assert.rejects(withOrg(A.org, tx => tx.query(`INSERT INTO projects (org_id, name, cloud, region) VALUES ($1, 'planted', 'aws', 'us-east-1')`, [B.org])));
+  const pa = (await A.c.post(`/api/orgs/${A.org}/projects`, { name: 'mine-a', cloud: 'aws' })).body.project.id;
+  await assert.rejects(withOrg(A.org, tx => tx.query(`UPDATE projects SET org_id = $1 WHERE id = $2`, [B.org, pa])), 'cannot move a row into another tenant');
+  assert.equal((await ownerPool.query('SELECT name FROM projects WHERE id = $1', [pb])).rows[0].name, 'secret-b');
+  // tenant context is transaction-local: after success and after failure, pooled connections are clean
+  await withOrg(A.org, async () => {});
+  await assert.rejects(withOrg(A.org, async () => { throw new Error('boom'); }));
+  const seen = await Promise.all(Array.from({ length: 40 }, () => q(`SELECT current_setting('app.org_id', true) AS o, (SELECT count(*)::int FROM projects) AS n`)));
+  assert.ok(seen.every(r => !r[0].o && r[0].n === 0), JSON.stringify(seen.find(r => r[0].o || r[0].n)));
 });
