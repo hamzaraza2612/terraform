@@ -46,6 +46,13 @@ USER node
 HEALTHCHECK NONE
 CMD ["node", "dist/worker.js"]
 
+# One run per container: ECS task, or a job container started by the orchestrator (docker compose).
+# Runs as uid 1000 ("node"); gets BUNYAAD_URL and BUNYAAD_RUN_TOKEN only.
 FROM worker AS runner
-# ECS: one task per run (BUNYAAD_RUN_TOKEN). Docker compose overrides the command with dist/runner-pool.js.
 CMD ["node", "dist/runner-task.js"]
+
+# Trusted orchestrator (docker compose): needs the Docker CLI and socket; runs no customer code.
+FROM app AS orchestrator
+USER root
+RUN apk add --no-cache docker-cli
+CMD ["node", "dist/runner-orchestrator.js"]

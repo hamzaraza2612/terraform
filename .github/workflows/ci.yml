@@ -46,6 +46,10 @@ jobs:
         env:
           E2E_DB: postgres://postgres:postgres@localhost:5432/bunyaad_e2e
         run: python3 tests/e2e_cloud.py
+      - name: Runner isolation, verified in real containers (Docker, job network policy)
+        env:
+          ISO_DB: postgres://postgres:postgres@localhost:5432/bunyaad_iso
+        run: sudo -E env "PATH=$PATH" python3 tests/runner_isolation.py
       - name: Go-live check script runs
         working-directory: apps/api
         run: npm run -s preflight -- --no-db > /tmp/preflight.txt || true; cat /tmp/preflight.txt   # settings are absent in CI; this proves the script runs

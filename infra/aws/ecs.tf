@@ -53,6 +53,18 @@ resource "aws_iam_role_policy_attachment" "exec" {
   policy_arn = "arn:aws:iam::aws:policy/service-role/AmazonECSTaskExecutionRolePolicy"
 }
 
+# Runner tasks get their own execution role: pull the image and write logs, nothing else. The shared
+# execution role can read Bunyaad's secrets (to inject them into api/worker); runners must not use it.
+resource "aws_iam_role" "runner_exec" {
+  name               = "${local.name}-runner-exec"
+  assume_role_policy = data.aws_iam_policy_document.ecs_assume.json
+}
+
+resource "aws_iam_role_policy_attachment" "runner_exec" {
+  role       = aws_iam_role.runner_exec.name
+  policy_arn = "arn:aws:iam::aws:policy/service-role/AmazonECSTaskExecutionRolePolicy"
+}
+
 resource "aws_iam_role_policy" "exec_secrets" {
   role = aws_iam_role.exec.id
   policy = jsonencode({
@@ -84,7 +96,7 @@ resource "aws_iam_role_policy" "worker" {
       { Effect = "Allow", Action = ["ecs:RunTask"], Resource = [replace(aws_ecs_task_definition.runner.arn, "/:\\d+$/", ":*")],
       Condition = { ArnEquals = { "ecs:cluster" = aws_ecs_cluster.main.arn } } },
       { Effect = "Allow", Action = ["ecs:TagResource"], Resource = ["*"], Condition = { StringEquals = { "ecs:CreateAction" = "RunTask" } } },
-      { Effect = "Allow", Action = ["iam:PassRole"], Resource = [aws_iam_role.exec.arn, aws_iam_role.runner.arn] },
+      { Effect = "Allow", Action = ["iam:PassRole"], Resource = [aws_iam_role.runner_exec.arn, aws_iam_role.runner.arn] },
       { Effect = "Allow", Action = ["pricing:GetProducts"], Resource = ["*"] }
     ]
   })
@@ -171,15 +183,23 @@ resource "aws_ecs_task_definition" "runner" {
   network_mode             = "awsvpc"
   cpu                      = 1024
   memory                   = 2048
-  execution_role_arn       = aws_iam_role.exec.arn
+  execution_role_arn       = aws_iam_role.runner_exec.arn
   task_role_arn            = aws_iam_role.runner.arn
   ephemeral_storage {
     size_in_gib = 30
   }
+  volume {
+    name = "work"
+  }
   container_definitions = jsonencode([{
-    name            = "runner", image = local.repo.runner, essential = true, user = "1000"
-    environment     = [{ name = "NODE_ENV", value = "production" }], logConfiguration = local.log.runner
-    linuxParameters = { initProcessEnabled = true }
+    name = "runner", image = local.repo.runner, essential = true, user = "1000"
+    environment = [{ name = "NODE_ENV", value = "production" }, { name = "HOME", value = "/tmp" },
+    { name = "RUN_TIMEOUT_MIN", value = tostring(var.run_timeout_min) }]
+    logConfiguration       = local.log.runner
+    readonlyRootFilesystem = true
+    mountPoints            = [{ sourceVolume = "work", containerPath = "/tmp" }]
+    stopTimeout            = 30
+    linuxParameters        = { initProcessEnabled = true, capabilities = { drop = ["ALL"] } }
   }])
 }
 
