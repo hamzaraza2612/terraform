@@ -74,6 +74,7 @@ function showAuth(msg) {
     <div class="cl-row"><button type="button" class="btn ghost sm" data-cl="auth-mode">Create an account</button><button type="button" class="btn ghost sm" data-cl="auth-magic">Email me a sign-in link</button></div>
     <a class="btn" style="width:100%;margin-top:8px;text-decoration:none;color:inherit" href="/api/auth/github" id="a-gh" hidden>Continue with GitHub</a>
     <p class="muted" style="font-size:12px;margin:14px 0 0">Free plan: 2 users, 3 projects, all 5 clouds. No card needed.</p>
+    <p class="muted" style="font-size:12px;margin:6px 0 0">By continuing you accept the <a href="/legal/terms" target="_blank" rel="noopener">Terms</a> and <a href="/legal/privacy" target="_blank" rel="noopener">Privacy Policy</a>.</p>
   </form>`;
   el.hidden = false;
   fetch('/api/auth/providers').then(r => r.json()).then(p => { if (p.github && $('a-gh')) $('a-gh').hidden = false; }).catch(() => {});

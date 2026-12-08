@@ -129,6 +129,8 @@ try:
         # ---- deploy: plan run, variables
         tab(pg, "deploy"); pg.wait_for_selector("text=Environments")
         ok("deploy page offers import from GitHub (disabled until connected)", pg.is_disabled('[data-cl=import]'))
+        for lp in ["terms", "privacy", "refunds"]:
+            r = urllib.request.urlopen(f"{BASE}/legal/{lp}"); ok(f"legal page /legal/{lp} is served", r.status == 200 and b"Bunyaad" in r.read())
         ok("apply disabled on the free plan", pg.is_disabled("[data-cl=run][data-env=dev][data-kind=apply]"))
         pg.click("[data-cl=run][data-env=dev][data-kind=plan]")
         pg.wait_for_selector("#runlog", timeout=10000)

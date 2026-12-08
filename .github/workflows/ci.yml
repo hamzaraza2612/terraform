@@ -2,7 +2,7 @@ name: ci
 on:
   pull_request:
   push:
-    branches: [main, saas]
+    branches: [main, saas, phase1]
 permissions:
   contents: read
 jobs:
@@ -34,6 +34,17 @@ jobs:
         run: python3 tests/test_pricing.py
       - name: Build web app
         run: python3 tools/build.py
+      - name: Browser checks (all pages, 5 clouds, light and dark)
+        run: |
+          pip install playwright==1.* && python3 -m playwright install --with-deps chromium
+          mkdir -p /tmp/qa && cd /tmp/qa
+          python3 $GITHUB_WORKSPACE/tests/qa.py
+          python3 $GITHUB_WORKSPACE/tests/qa5.py
+          python3 $GITHUB_WORKSPACE/tests/qa_conn.py
+          python3 $GITHUB_WORKSPACE/tests/qa_ux.py /tmp/qa/ux
+      - name: Go-live check script runs
+        working-directory: apps/api
+        run: npm run -s preflight -- --no-db || true
       - name: Infra format
         run: tofu fmt -check -recursive infra
       - name: Dependency audit

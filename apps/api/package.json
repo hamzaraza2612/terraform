@@ -9,6 +9,8 @@
     "worker": "node dist/worker.js",
     "build": "tsc -p tsconfig.json",
     "migrate": "node dist/migrate.js",
+    "preflight": "node --import tsx src/preflight.ts",
+    "preflight:prod": "node dist/preflight.js",
     "test": "node --import tsx --test test/*.test.ts"
   },
   "dependencies": {

@@ -4,6 +4,7 @@ import helmet from '@fastify/helmet';
 import rateLimit from '@fastify/rate-limit';
 import fstatic from '@fastify/static';
 import { existsSync } from 'node:fs';
+import { checkSettings, report } from './preflight.js';
 import { fileURLToPath } from 'node:url';
 import { ZodError } from 'zod';
 import { config } from './config.js';
@@ -88,6 +89,12 @@ export async function build(opts: { logger?: boolean } = {}): Promise<FastifyIns
   if (existsSync(config.webDir + 'index.html')) {
     await app.register(fstatic, { root: config.webDir, serve: false });
     app.get('/', (req, reply) => reply.header('cache-control', 'no-cache').sendFile('index.html'));
+    // Terms, privacy and refund pages (Paddle checks these before approving the domain).
+    app.get('/legal/:page', (req, reply) => {
+      const page = (req.params as any).page as string;
+      if (!['terms', 'privacy', 'refunds'].includes(page) || !existsSync(`${config.webDir}legal/${page}.html`)) return reply.status(404).send('Not found');
+      return reply.header('cache-control', 'public, max-age=300').sendFile(`legal/${page}.html`);
+    });
   }
   app.setNotFoundHandler((req, reply) => {
     if (req.url.startsWith('/api/')) return reply.status(404).send({ error: 'not_found', message: 'No such endpoint' });
@@ -103,6 +110,8 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
     await migrate();
     const app = await build();
     await app.listen({ port: config.port, host: '0.0.0.0' });
+    // Say loudly at start what is not ready for real users (see npm run preflight).
+    if (config.isProd) { const f = checkSettings().filter(x => x.level !== 'PASS'); if (f.length) report(f, m => app.log.warn(m)); }
     for (const sig of ['SIGTERM', 'SIGINT']) process.on(sig, async () => { await app.close(); await closeDb(); process.exit(0); });
   })().catch(e => { console.error(e); process.exit(1); });
 }

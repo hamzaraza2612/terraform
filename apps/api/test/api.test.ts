@@ -454,3 +454,13 @@ test('managed runner task: one-run token, stuck-run reaper, price snapshots', as
   const p = await new Client().get('/api/prices');
   assert.equal(p.body.generated_at, '2026-12-07T00:00:00+00:00');
 });
+
+test('every table with org_id is behind row-level security; billing events are invisible without a tenant', async () => {
+  const off = (await ownerPool.query(`SELECT t.tablename FROM pg_tables t JOIN pg_class k ON k.relname = t.tablename
+    WHERE t.schemaname = 'public' AND NOT k.relrowsecurity
+    AND EXISTS (SELECT 1 FROM information_schema.columns c WHERE c.table_name = t.tablename AND c.column_name = 'org_id')`)).rows;
+  assert.deepEqual(off, []);
+  const org = (await ownerPool.query(`SELECT id FROM orgs LIMIT 1`)).rows[0].id;
+  await ownerPool.query(`INSERT INTO billing_events (event_id, provider, org_id, type, payload) VALUES ('evt_rls', 'paddle', $1, 'x', '{}') ON CONFLICT DO NOTHING`, [org]);
+  assert.equal((await appPool.query(`SELECT * FROM billing_events`)).rowCount, 0);
+});
