@@ -47,8 +47,11 @@ HEALTHCHECK NONE
 CMD ["node", "dist/worker.js"]
 
 # One run per container: ECS task, or a job container started by the orchestrator (docker compose).
-# Runs as uid 1000 ("node"); gets BUNYAAD_URL and BUNYAAD_RUN_TOKEN only.
+# The agent starts as root (the platform drops every capability except CHOWN, SETUID, SETGID, KILL),
+# keeps the run token to itself and runs OpenTofu, providers and provisioners as uid 1000 ("node").
 FROM worker AS runner
+USER root
+ENV JOB_CONTAINER=1
 CMD ["node", "dist/runner-task.js"]
 
 # Trusted orchestrator (docker compose): needs the Docker CLI and socket; runs no customer code.

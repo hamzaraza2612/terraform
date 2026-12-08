@@ -1,5 +1,5 @@
 import { spawn } from 'node:child_process';
-import { chownSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync, existsSync } from 'node:fs';
+import { chmodSync, chownSync, closeSync, constants as FS, fstatSync, lchownSync, lstatSync, mkdirSync, openSync, readdirSync, readSync, rmSync, writeFileSync, existsSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { dirname, join, resolve } from 'node:path';
 
@@ -21,7 +21,30 @@ export interface Job {
 }
 
 export interface RunResult { ok: boolean; exitCode: number; summary: { add: number; change: number; destroy: number; drift?: boolean; error?: string }; plan?: Buffer }
-export interface ExecOptions { mode: 'docker' | 'local'; image: string; tofuBin: string; workRoot: string; timeoutMin: number; network?: string }
+// runAs: run OpenTofu (and so every provider and provisioner) as this user, not as the calling process.
+// The job-container agent runs as root with only CHOWN/SETUID/SETGID/KILL and keeps the run token to
+// itself; customer code runs as uid 1000 and can neither read the agent's memory or /proc entries nor
+// signal it. reapAll: after every OpenTofu command, kill every other process in the container, so no
+// customer process outlives the command (set only inside a disposable job container).
+export interface ExecOptions { mode: 'docker' | 'local'; image: string; tofuBin: string; workRoot: string; timeoutMin: number; network?: string;
+  runAs?: { uid: number; gid: number }; reapAll?: boolean }
+export const MAX_PLAN_FILE = 25 * 1024 * 1024;
+
+/** Read a file the customer's process wrote, without following links and only once nothing of theirs runs. */
+export function readCustomerFile(path: string, max: number): Buffer {
+  const st = lstatSync(path);
+  if (!st.isFile()) throw new Error('not a regular file');
+  if (st.size > max) throw new Error('file too large');
+  if (process.getuid?.() === 0) lchownSync(path, 0, 0);                 // take ownership: it may be mode 000
+  const fd = openSync(path, FS.O_RDONLY | FS.O_NOFOLLOW);
+  try {
+    const f = fstatSync(fd);
+    if (!f.isFile() || f.size > max) throw new Error('not a regular file');
+    const buf = Buffer.alloc(f.size); let off = 0;
+    while (off < f.size) { const n = readSync(fd, buf, off, f.size - off, off); if (n <= 0) break; off += n; }
+    return buf.subarray(0, off);
+  } finally { closeSync(fd); }
+}
 
 const SAFE = /^(?!\/)(?!.*\.\.)[A-Za-z0-9_./-]+$/;
 
@@ -74,10 +97,12 @@ function backendEnv(job: Job): Record<string, string> {
   };
 }
 
-function run(cmd: string, args: string[], env: Record<string, string>, cwd: string, log: (l: string) => void, timeoutMs: number, secrets: string[]): Promise<number> {
+function run(cmd: string, args: string[], env: Record<string, string>, cwd: string, log: (l: string) => void, timeoutMs: number, secrets: string[], o?: ExecOptions): Promise<number> {
   return new Promise(res => {
-    const p = spawn(cmd, args, { cwd, env: { PATH: process.env.PATH ?? '/usr/bin:/bin', HOME: cwd, ...env }, stdio: ['ignore', 'pipe', 'pipe'] });
-    const timer = setTimeout(() => { log('Run timed out; stopping.'); p.kill('SIGTERM'); setTimeout(() => p.kill('SIGKILL'), 10e3); }, timeoutMs);
+    const p = spawn(cmd, args, { cwd, env: { PATH: process.env.PATH ?? '/usr/bin:/bin', HOME: cwd, ...env }, stdio: ['ignore', 'pipe', 'pipe'],
+      detached: true, ...(o?.runAs ? { uid: o.runAs.uid, gid: o.runAs.gid } : {}) });
+    const killGroup = (sig: NodeJS.Signals) => { try { process.kill(-p.pid!, sig); } catch { /* gone */ } };
+    const timer = setTimeout(() => { log('Run timed out; stopping.'); killGroup('SIGTERM'); setTimeout(() => killGroup('SIGKILL'), 10e3); }, timeoutMs);
     let buf = '';
     const onData = (d: Buffer) => {
       buf += d.toString();
@@ -86,7 +111,7 @@ function run(cmd: string, args: string[], env: Record<string, string>, cwd: stri
     };
     p.stdout.on('data', onData); p.stderr.on('data', onData);
     p.on('error', e => { log(`Could not start ${cmd}: ${e.message}`); });
-    p.on('close', code => { clearTimeout(timer); if (buf) log(buf); res(code ?? 1); });
+    p.on('close', code => { clearTimeout(timer); if (buf) log(buf); killGroup('SIGKILL'); if (o?.reapAll) reapAll(); res(code ?? 1); });
   });
 }
 
@@ -101,10 +126,19 @@ export async function execute(job: Job, o: ExecOptions, log: (line: string) => v
   const secrets = [job.backend.password, job.oidc?.token ?? '', ...Object.values(job.variables ?? {}).filter(x => x.sensitive && x.value.length >= 4).map(x => x.value)];
   const varFile = job.environment && job.files[`envs/${job.environment}.tfvars`] ? [`-var-file=envs/${job.environment}.tfvars`] : [];
   const deadline = Date.now() + o.timeoutMin * 60e3;
-  if (o.mode === 'docker' && process.getuid?.() === 0) chownTree(dir, 1000, 1000);
+  // Apply phase: check the approved plan's hash and put it in place while the agent still owns the workspace.
+  let planOk = true;
+  if (job.phase === 'apply' && (job.kind === 'apply' || job.kind === 'destroy')) {
+    const bytes = Buffer.from(job.plan?.b64 ?? '', 'base64');
+    planOk = Boolean(job.plan) && createHash('sha256').update(bytes).digest('hex') === job.plan!.sha256;
+    if (planOk) writeFileSync(join(dir, 'bunyaad.plan'), bytes);
+  }
+  // libuv changes directory before it changes user, so the agent (no DAC_OVERRIDE) needs search access
+  if (o.runAs) chmodSync(dir, 0o711);
+  if ((o.mode === 'docker' && process.getuid?.() === 0) || o.runAs) chownTree(dir, o.runAs?.uid ?? 1000, o.runAs?.gid ?? 1000);
   const tofu = (args: string[], lg: (l: string) => void = log) => {
     const left = Math.max(1000, deadline - Date.now());
-    if (o.mode === 'local') return run(o.tofuBin, args, env, dir, lg, left, secrets);
+    if (o.mode === 'local') return run(o.tofuBin, args, env, dir, lg, left, secrets, o);
     const d = ['run', '--rm', '-v', `${dir}:/work`, '-w', '/work', '--user', '1000:1000', '--cpus', '1', '--memory', '2g', '--pids-limit', '512',
       '--cap-drop', 'ALL', '--security-opt', 'no-new-privileges', ...(o.network ? ['--network', o.network] : []),
       ...Object.keys(env).flatMap(k => ['-e', k]), '-e', 'HOME=/work', o.image, ...args];
@@ -122,15 +156,12 @@ export async function execute(job: Job, o: ExecOptions, log: (line: string) => v
       return { ok: code === 0 || code === 2, exitCode: code, summary };
     }
     if (job.phase === 'apply' && (job.kind === 'apply' || job.kind === 'destroy')) {
-      // Apply exactly the approved plan file. Never plan again here.
-      const bytes = Buffer.from(job.plan?.b64 ?? '', 'base64');
-      if (!job.plan || createHash('sha256').update(bytes).digest('hex') !== job.plan.sha256) {
+      // Apply exactly the approved plan file (hash checked above). Never plan again here.
+      if (!planOk) {
         log('The plan file does not match the approved plan. Nothing was applied.');
         return { ok: false, exitCode: 1, summary: { ...summary, error: 'plan hash mismatch' } };
       }
-      writeFileSync(join(dir, 'bunyaad.plan'), bytes);
-      if (o.mode === 'docker' && process.getuid?.() === 0) chownTree(dir, 1000, 1000);
-      log(`$ tofu apply bunyaad.plan   (approved plan ${job.plan.sha256.slice(0, 12)})`);
+      log(`$ tofu apply bunyaad.plan   (approved plan ${job.plan!.sha256.slice(0, 12)})`);
       code = await tofu(['apply', '-input=false', '-lock-timeout=60s', 'bunyaad.plan']);
       return { ok: code === 0, exitCode: code, summary: code === 0 ? summary : { ...summary, error: 'apply failed' } };
     }
@@ -152,16 +183,23 @@ export async function execute(job: Job, o: ExecOptions, log: (line: string) => v
     if (job.kind === 'plan') return { ok: true, exitCode: 0, summary };
     // apply/destroy, plan phase: hand the saved plan back for review. Nothing is applied in this phase.
     log('Plan saved for review. Nothing is applied until this exact plan is approved.');
-    return { ok: true, exitCode: 0, summary, plan: readFileSync(join(dir, 'bunyaad.plan')) };
+    return { ok: true, exitCode: 0, summary, plan: readCustomerFile(join(dir, 'bunyaad.plan'), MAX_PLAN_FILE) };
   } finally {
-    if (existsSync(dir)) rmSync(dir, { recursive: true, force: true });
+    try { if (existsSync(dir)) { if (o.runAs && process.getuid?.() === 0) chownTree(dir, 0, 0); rmSync(dir, { recursive: true, force: true }); } }
+    catch { /* customer code may have locked files down; the job container and its tmpfs are discarded anyway */ }
   }
 }
 
+// Without CAP_DAC_OVERRIDE root can only list directories it may read: when handing a tree to the customer
+// user, change children first and the directory last; when taking it back, the directory first.
 function chownTree(p: string, uid: number, gid: number) {
-  chownSync(p, uid, gid);
+  if (uid === 0) lchownSync(p, uid, gid);
   for (const e of readdirSync(p, { withFileTypes: true })) {
     const f = join(p, e.name);
-    if (e.isDirectory()) chownTree(f, uid, gid); else chownSync(f, uid, gid);
+    if (e.isDirectory()) chownTree(f, uid, gid); else lchownSync(f, uid, gid);
   }
+  if (uid !== 0) lchownSync(p, uid, gid);
 }
+
+/** Kill every process in this container except PID 1 and ourselves (Linux kill(-1)). Job containers only. */
+export function reapAll() { try { process.kill(-1, 'SIGKILL'); } catch { /* nothing left */ } }

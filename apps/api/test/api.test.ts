@@ -501,16 +501,17 @@ test('runner orchestrator: holds the pool secret; each job gets only a one-run t
   const token = c.json().token as string;
   // what the orchestrator hands a job container: API address + one-run token, nothing else
   const cfg = { ...configFromEnv(), apiUrl: 'http://api:8080', jobApiUrl: 'http://api:8080', secret };
-  const args = jobArgs(cfg, run.id), env = jobEnv(cfg, token);
+  const args = jobArgs(cfg, run.id), env = jobEnv(cfg);
   assert.ok(!args.join(' ').includes(secret) && !args.join(' ').includes(token), 'no secret or token in docker argv');
   assert.ok(!Object.values(env).includes(secret), 'pool secret never reaches the job');
-  assert.deepEqual(Object.keys(env).filter(k => !['PATH', 'DOCKER_HOST'].includes(k)).sort(), ['BUNYAAD_RUN_TOKEN', 'BUNYAAD_URL']);
-  for (const f of ['--read-only', '--cap-drop', 'no-new-privileges:true', '--pids-limit', '--memory', '--cpus', '--network', '--rm'])
+  assert.deepEqual(Object.keys(env).filter(k => !['PATH', 'DOCKER_HOST'].includes(k)).sort(), ['BUNYAAD_URL'], 'token goes on stdin, not in env');
+  for (const f of ['--read-only', '--cap-drop', 'no-new-privileges:true', '--pids-limit', '--memory', '--cpus', '--network', '--rm', '-i'])
     assert.ok(args.includes(f) || args.some(a => a.startsWith(f)), `job container uses ${f}`);
-  assert.equal(args[args.indexOf('--user') + 1], '1000:1000');
+  assert.equal(args[args.indexOf('--user') + 1], '0:0');      // agent; OpenTofu itself runs as 1000
+  assert.deepEqual(args.flatMap((a, i) => a === '--cap-add' ? [args[i + 1]] : []).sort(), ['CHOWN', 'KILL', 'SETGID', 'SETUID']);
   assert.ok(!args.some(a => a.includes('docker.sock')), 'no Docker socket in the job');
   // the job (runner-task) completes the run with the token alone
-  const res = await runWithToken(`http://127.0.0.1:${PORT}`, token, { workRoot: '/tmp/bunyaad-pool-test' });
+  const res = await runWithToken(`http://127.0.0.1:${PORT}`, token, { workRoot: '/tmp/bunyaad-pool-test', allowSameUid: true });
   assert.equal(res.ok, true);
   assert.equal((await u.c.get(`/api/orgs/${u.org}/runs/${run.id}`)).body.run.status, 'succeeded');
   // the worker itself never executes customer code in pool mode, nor in local mode in production
