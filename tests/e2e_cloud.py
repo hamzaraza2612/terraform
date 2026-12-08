@@ -87,7 +87,7 @@ try:
         # ---- overview dashboard
         tab(pg, "overview"); pg.wait_for_timeout(500)
         t = pg.inner_text("main")
-        ok("dashboard shows health, issues, cost and resources", all(x in t for x in ["Health", "Open issues", "Monthly cost", "Resources"]), t[:300])
+        ok("dashboard shows health, findings, cost and resources", all(x in t for x in ["Health", "Open findings", "Monthly cost", "Resources"]), t[:300])
         ok("dashboard draws the architecture preview", pg.locator("svg.mm rect").count() >= 8)
         ok("dashboard lists environments and versions", "Environments" in t and "v1" in t)
         ok("no sample billing in the cloud app", "sample" not in t.lower())
@@ -128,6 +128,7 @@ try:
 
         # ---- deploy: plan run, variables
         tab(pg, "deploy"); pg.wait_for_selector("text=Environments")
+        ok("deploy page offers import from GitHub (disabled until connected)", pg.is_disabled('[data-cl=import]'))
         ok("apply disabled on the free plan", pg.is_disabled("[data-cl=run][data-env=dev][data-kind=apply]"))
         pg.click("[data-cl=run][data-env=dev][data-kind=plan]")
         pg.wait_for_selector("#runlog", timeout=10000)

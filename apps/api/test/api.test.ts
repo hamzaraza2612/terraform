@@ -299,6 +299,47 @@ test('pull request: commits generated files to a branch and opens a PR', async (
   assert.ok(!row.token_sealed.toString().includes('ghp_'));
 });
 
+test('import: reads *.tf files of one folder from GitHub, read-only, with limits', async () => {
+  const u = await signup('import@example.com');
+  const b64 = (s: string) => Buffer.from(s).toString('base64');
+  const BLOBS: Record<string, string> = {
+    s1: 'resource "aws_vpc" "main" {\n  cidr_block = "10.0.0.0/16"\n}\n',
+    s2: 'resource "aws_s3_bucket" "logs" {\n  bucket = "acme-logs"\n}\n',
+  };
+  const calls: { url: string; method: string }[] = [];
+  setFetch((async (url: any, init: any = {}) => {
+    const u2 = String(url); calls.push({ url: u2, method: init.method ?? 'GET' });
+    const ok = (j: any, s = 200) => new Response(JSON.stringify(j), { status: s });
+    if (u2.endsWith('/user')) return ok({ login: 'acme-bot' });
+    if (u2.endsWith('/repos/acme/infra')) return ok({ default_branch: 'trunk' });
+    if (u2.includes('/repos/acme/infra/git/trees/trunk?recursive=1')) return ok({ truncated: false, tree: [
+      { type: 'blob', path: 'envs/prod/main.tf', sha: 's1', size: 50 },
+      { type: 'blob', path: 'envs/prod/storage.tf', sha: 's2', size: 50 },
+      { type: 'blob', path: 'envs/prod/huge.tf', sha: 's3', size: 10 * 1024 * 1024 },
+      { type: 'blob', path: 'envs/prod/.terraform/modules/x/main.tf', sha: 's4', size: 50 },
+      { type: 'blob', path: 'envs/prod/README.md', sha: 's5', size: 50 },
+      { type: 'blob', path: 'envs/dev/main.tf', sha: 's6', size: 50 },
+      { type: 'tree', path: 'envs/prod', sha: 't1' },
+    ] });
+    const m = u2.match(/\/git\/blobs\/(\w+)$/);
+    if (m && BLOBS[m[1]]) return ok({ encoding: 'base64', content: b64(BLOBS[m[1]]) });
+    return ok({ message: 'unexpected ' + u2 }, 500);
+  }) as any);
+  const imp = (body: any) => u.c.post(`/api/orgs/${u.org}/git/github/import`, body);
+  assert.equal((await imp({ repo: 'acme/infra' })).status, 400);                       // not connected yet
+  await u.c.post(`/api/orgs/${u.org}/git/token`, { provider: 'github', token: 'ghp_1234567890abcdef' });
+  assert.equal((await imp({ repo: '../../etc' })).status, 400);                         // repo name is validated
+  const r = await imp({ repo: 'acme/infra', path: '/envs/prod/' });
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  assert.equal(r.body.ref, 'trunk');                                                     // default branch looked up
+  assert.deepEqual(r.body.files.map((f: any) => f.path).sort(), ['envs/prod/main.tf', 'envs/prod/storage.tf']);
+  assert.match(r.body.files.find((f: any) => f.path.endsWith('main.tf')).content, /aws_vpc/);
+  assert.deepEqual(r.body.skipped, [{ path: 'envs/prod/huge.tf', reason: 'file too large' }]);
+  assert.ok(calls.every(c => c.method === 'GET' || c.url.endsWith('/user')), 'import must only read');
+  const a = (await ownerPool.query(`SELECT meta FROM audit_log WHERE action = 'git.import'`)).rows[0];
+  assert.equal(a.meta.files, 2);
+});
+
 test('business plan: drift checks, self-hosted agent, four-eyes approval', async () => {
   const { scheduleDrift } = await import('../src/worker.js');
   const { execute } = await import('../src/runner/execute.js');

@@ -6,7 +6,7 @@ import { withOrg } from '../db.js';
 import { seal } from '../crypto.js';
 import { HttpError, requireOrg, requireUser } from '../auth.js';
 import { audit, count } from '../audit.js';
-import { githubRepos, openPullRequest, prBody, validateToken } from '../git.js';
+import { githubRepos, githubTfFiles, openPullRequest, prBody, validateToken } from '../git.js';
 import { has, LimitError } from '../plans.js';
 import { loadProject, projectParam } from './projects.js';
 
@@ -87,6 +87,18 @@ export default async function routes(app: FastifyInstance) {
     const c = await withOrg(o.id, async tx => (await tx.query(`SELECT * FROM git_connections WHERE provider = 'github'`)).rows[0]);
     if (!c) throw new HttpError(400, 'not_connected', 'Connect GitHub first');
     return { repos: await githubRepos(o.id, c) };
+  });
+
+  // Read the Terraform/OpenTofu files of a repository so the studio can draw them as a diagram.
+  // Read-only: nothing is written to the repository and no cloud is touched.
+  app.post('/api/orgs/:orgId/git/github/import', async (req) => {
+    const o = await requireOrg(req, 'developer');
+    const b = z.object({ repo: z.string().min(3).max(200), ref: z.string().max(200).optional(), path: z.string().max(500).optional() }).parse(req.body);
+    const c = await withOrg(o.id, async tx => (await tx.query(`SELECT * FROM git_connections WHERE provider = 'github'`)).rows[0]);
+    if (!c) throw new HttpError(400, 'not_connected', 'Connect GitHub first');
+    const r = await githubTfFiles(o.id, c, b);
+    await withOrg(o.id, tx => audit(tx, req, 'git.import', { type: 'git', id: b.repo }, { ref: r.ref, path: r.path, files: r.files.length }));
+    return r;
   });
 
   // Open a pull request with the generated code of one saved version.

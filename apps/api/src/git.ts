@@ -53,6 +53,40 @@ export async function githubRepos(orgId: string, c: Conn) {
   return (r as any[]).map(x => ({ full_name: x.full_name, default_branch: x.default_branch, private: x.private }));
 }
 
+// Import limits: enough for real infra repos, small enough to keep one request fast and cheap.
+export const IMPORT_LIMITS = { files: 300, fileBytes: 512 * 1024, totalBytes: 4 * 1024 * 1024 };
+const REPO_RE = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
+
+/** Read every Terraform/OpenTofu file (*.tf) under one folder of a GitHub repository. */
+export async function githubTfFiles(orgId: string, c: Conn, x: { repo: string; ref?: string; path?: string }) {
+  if (!REPO_RE.test(x.repo)) throw new HttpError(400, 'bad_repo', 'Repository must look like owner/name');
+  const token = await githubToken(orgId, c);
+  const api = `${config.github.apiUrl}/repos/${x.repo}`;
+  const ref = x.ref || (await call(api, token)).default_branch;
+  const dir = (x.path ?? '').replace(/^\/+|\/+$/g, '');
+  const tree = await call(`${api}/git/trees/${encodeURIComponent(ref)}?recursive=1`, token);
+  const tf = (tree.tree as any[]).filter(t => t.type === 'blob' && t.path.endsWith('.tf')
+    && (!dir || t.path === dir || t.path.startsWith(dir + '/')) && !t.path.split('/').includes('.terraform'));
+  const skipped: { path: string; reason: string }[] = [];
+  const pick: any[] = [];
+  let total = 0;
+  for (const t of tf) {
+    if (pick.length >= IMPORT_LIMITS.files) { skipped.push({ path: t.path, reason: 'file limit reached' }); continue; }
+    if ((t.size ?? 0) > IMPORT_LIMITS.fileBytes) { skipped.push({ path: t.path, reason: 'file too large' }); continue; }
+    if (total + (t.size ?? 0) > IMPORT_LIMITS.totalBytes) { skipped.push({ path: t.path, reason: 'import size limit reached' }); continue; }
+    total += t.size ?? 0; pick.push(t);
+  }
+  const files: { path: string; content: string }[] = [];
+  for (let i = 0; i < pick.length; i += 8) {
+    const batch = await Promise.all(pick.slice(i, i + 8).map(async t => {
+      const b = await call(`${api}/git/blobs/${t.sha}`, token);
+      return { path: t.path as string, content: Buffer.from(b.content ?? '', b.encoding === 'base64' ? 'base64' : 'utf8').toString('utf8') };
+    }));
+    files.push(...batch);
+  }
+  return { repo: x.repo, ref, path: dir, files, skipped, truncated: Boolean(tree.truncated) };
+}
+
 async function githubPr(orgId: string, c: Conn, p: PrInput) {
   const token = await githubToken(orgId, c);
   const api = `${config.github.apiUrl}/repos/${p.repo}`;

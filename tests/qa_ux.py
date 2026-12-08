@@ -90,6 +90,25 @@ def run(pg, scheme):
     chk(pg.locator('text=/^0 (high|medium|low)$/').count() == 0, f'[{scheme}] no zero-count chips')
     pg.screenshot(path=str(OUT / f'overview-{scheme}.png'))
 
+    # import from a repository: resources drawn and grouped; unsupported types, modules and skipped files reported
+    if scheme == 'light':
+        pg.evaluate("""()=>{importHCL('# file: a.tf\\r\\nresource "aws_vpc" "main" {\\r\\n  cidr_block = "10.1.0.0/16"\\r\\n}\\r\\n'
+          +'resource "aws_subnet" "app" {\\n  vpc_id = aws_vpc.main.id\\n  cidr_block = "10.1.1.0/24"\\n}\\n'
+          +'resource "aws_s3_bucket" "logs" {\\n  bucket = "acme-logs"\\n}\\n'
+          +'resource "aws_db_instance" "main" {\\n  engine = "postgres"\\n}\\n'
+          +'resource "aws_made_up_thing" "x" {\\n  a = "b"\\n}\\n'
+          +'module "eks" {\\n  source = "terraform-aws-modules/eks/aws"\\n}\\n',
+          {source:'acme/infra@main',skipped:[{path:'big.tf',reason:'file too large'}]})}""")
+        pg.wait_for_timeout(300)
+        dlg = pg.inner_text('body')
+        chk('Import finished' in dlg and 'aws_made_up_thing' in dlg and 'eks' in dlg and 'big.tf' in dlg,
+            'import report lists unsupported types, modules and skipped files')
+        chk(pg.evaluate("BNY.S.nodes.some(n=>n.name==='app'&&BNY.refsOf(n).some(p=>p.name==='main'))"), 'import keeps references (subnet -> vpc)')
+        pg.screenshot(path=str(OUT / 'import-report.png'))
+        pg.click('[data-close]'); pg.wait_for_timeout(150)
+        nodes = pg.evaluate(RECTS, '#nodes .node:not(.ghost)')
+        chk(overlaps(nodes) == 0, f'imported design has no overlapping nodes ({overlaps(nodes)})')
+
     # keyboard: new toggles are focusable buttons with a visible focus ring
     go(pg, 'design'); pg.focus('#impact'); pg.keyboard.press('Enter'); pg.wait_for_timeout(100)
     chk(pg.get_attribute('#impact', 'aria-pressed') == 'true', f'[{scheme}] Changes toggle works from the keyboard')

@@ -177,6 +177,8 @@ CPAGES.deploy = function () {
      <button class="btn sm">Save repository settings</button></form>
     <div class="rowx" style="margin-top:12px"><p>Open a pull request for version ${CLOUD.version || '·'}<small>${hi} high · ${med} medium · ${low} low findings will be listed in it.</small></p>
      <button class="btn pri" data-cl="pr"${!P.git_repo || !conn.length ? ' disabled' : ''}>Open pull request</button></div>
+    <div class="rowx"><p>Import existing Terraform<small>Reads the .tf files in ${P.git_repo ? `<span class="mono">${esc(P.git_repo)}${P.git_path ? '/' + esc(P.git_path) : ''}</span>` : 'the repository'} and draws them on the diagram. Read-only.</small></p>
+     <button class="btn" data-cl="import"${!P.git_repo || !conn.some(c => c.provider === 'github') ? ' disabled title="Connect GitHub and choose a repository first"' : ''}>Import from GitHub</button></div>
     ${CLOUD.prUrl ? `<p class="cl-note">Opened: <a href="${esc(CLOUD.prUrl)}" target="_blank" rel="noopener">${esc(CLOUD.prUrl)}</a></p>` : ''}
    </div></div>
    <div class="card"><div class="hd"><div><h2>Environments</h2><small>Bunyaad runs OpenTofu with a 1-hour token your cloud trusts. No keys are stored.</small></div></div><div class="bd">
@@ -306,6 +308,13 @@ document.addEventListener('click', async e => {
   else if (a === 'open') openProject(id);
   else if (a === 'new-project') newProjectDialog({ tpl: b.dataset.tpl, imp: b.dataset.imp });
   else if (a === 'save') saveProject();
+  else if (a === 'import') {
+    const P = CLOUD.project;
+    const r = await act(() => api('POST', orgUrl('/git/github/import'), { repo: P.git_repo, ref: P.git_branch || undefined, path: P.git_path || undefined }));
+    if (!r) return;
+    if (!r.files.length) { toast(`No .tf files found in ${r.repo}${r.path ? '/' + r.path : ''} on ${r.ref}`); return; }
+    importHCL(r.files.map(f => `# file: ${f.path}\n${f.content}`).join('\n\n'), { source: `${r.repo}@${r.ref}`, skipped: r.skipped });
+  }
   else if (a === 'pr') { if (isDirty() && !(await saveProject())) return; const r = await act(() => api('POST', projUrl('/pull-requests'), { checks: { high: sevCount('high'), medium: sevCount('med'), low: sevCount('low') } }), 'Pull request opened'); if (r) { CLOUD.prUrl = r.url; render(); } }
   else if (a === 'run') { if (isDirty() && !(await saveProject())) return; const r = await act(() => api('POST', projUrl('/runs'), { environment: b.dataset.env, kind: b.dataset.kind }), b.dataset.kind === 'plan' ? 'Plan queued' : 'Apply requested'); if (r) { await loadRuns(); watchRun(r.run.id); } }
   else if (a === 'log') watchRun(id);
