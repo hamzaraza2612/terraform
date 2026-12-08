@@ -3,7 +3,8 @@
 ## First start
 ```sh
 ./scripts/setup-env.sh          # writes .env with fresh secrets (never overwrites; adds new settings)
-docker compose up -d --build    # db, api, worker, runner
+docker compose up -d --build    # db, api, worker, orchestrator (+ builds the job image)
+sudo ./scripts/runner-firewall.sh   # network policy for job containers: run after every reboot
 docker compose exec api node dist/preflight.js   # what is still missing, in plain words
 ```
 
@@ -11,7 +12,9 @@ docker compose exec api node dist/preflight.js   # what is still missing, in pla
 - **Put a reverse proxy in front.** Caddy, nginx or a cloud load balancer terminates TLS and forwards to `127.0.0.1:8080`.
 - **In `.env`:** set `BIND_ADDRESS=127.0.0.1` (so port 8080 is reachable only from the machine itself) and `PUBLIC_URL=https://your-domain`.
 - **Headers:** the proxy must pass `Host`; the app checks the `Origin` header against it.
-- **Postgres and the runner are never published.** Postgres sits on an internal network, and the runner can reach only the API.
+- **Nothing internal is published.** Postgres sits on an internal network. Job containers (one per run) reach the API and the internet, but never the database, the host or cloud metadata (with `runner-firewall.sh` installed).
+- **Run the firewall script at boot,** for example from a systemd unit. Without it, job containers can reach services on the host.
+- **Use IMDSv2 with a hop limit of 1 on cloud VMs.** This is a second guard for the metadata service.
 
 ## Backups
 These commands use the defaults: Postgres user `bunyaad`, database `bunyaad`.
@@ -23,7 +26,7 @@ docker compose exec -T db pg_dump -U bunyaad -Fc bunyaad > bunyaad-$(date +%F).d
 
 Restore into an empty database (stop the api and worker first). On a brand-new server, run `docker compose up -d` once beforehand, so the api creates the `bunyaad_app` role the dump's grants refer to:
 ```sh
-docker compose stop api worker runner
+docker compose stop api worker orchestrator
 docker compose exec -T db dropdb -U bunyaad bunyaad && docker compose exec -T db createdb -U bunyaad bunyaad
 docker compose exec -T db pg_restore -U bunyaad -d bunyaad < bunyaad-YYYY-MM-DD.dump
 docker compose up -d
@@ -35,7 +38,13 @@ docker compose up -d
 `git pull && docker compose up -d --build`. Migrations are additive and run when the api starts. Take a backup first.
 
 ## Scaling runs
-Set `RUNNER_REPLICAS=3` in `.env` and run `docker compose up -d`. Each runner takes one run at a time.
+Set `RUNNER_CONCURRENCY=4` in `.env` (job containers at once) and run `docker compose up -d`. Each job gets `JOB_CPUS`, `JOB_MEMORY`, `JOB_PIDS`, `JOB_DISK` and `RUN_TIMEOUT_MIN` (defaults: 1 CPU, 2g, 512, 2g, 60). A job that passes its deadline is stopped and its run is failed.
+
+## Approvals
+Applies and destroys produce a plan first. Production plans wait for an admin; another admin must approve when there is more than one. Plans expire after `PLAN_TTL_HOURS` (default 24). Any newer design version or any state change makes a plan invalid.
+
+## Database roles
+Migrations run as the owner in `DATABASE_URL`. The app always uses `bunyaad_app`, which is subject to row-level security. Every tenant table has FORCE RLS, but **superusers bypass RLS**. On a managed database, make the owner a non-superuser. With Docker Compose, the bundled Postgres user is a superuser, so the owner connection must be reserved for migrations and operators.
 
 ## Never
 - **Don't set `RUNNER_MODE=local`** on a server. It runs customer code next to the database password, and production refuses it.
