@@ -19,18 +19,19 @@ Bunyaad is a multi-tenant SaaS:
 Needs Docker.
 
 ```bash
-git clone -b saas https://github.com/hamzaraza2612/terraform.git
+git clone https://github.com/hamzaraza2612/terraform.git
 cd terraform
-./scripts/setup-env.sh          # once: writes .env with fresh secrets
-docker compose up -d --build
+./scripts/setup-env.sh          # writes .env with fresh secrets; on upgrades it only adds new settings
+docker compose up -d --build    # db, api, worker and an isolated runner
 # open http://localhost:8080 and create an account
 ```
 
 - Sign-in links and invites are printed in the logs until you add an email provider: `docker compose logs -f api`.
 - Optional keys (GitHub, Paddle, email, price APIs) go in `.env`; restart with `docker compose up -d`.
 - Stop: `docker compose down`. Data stays in the `pgdata` volume. Back up `.env`: without `MASTER_KEY` stored secrets cannot be read.
+- HTTPS, backups and restore: [docs/OPERATIONS.md](docs/OPERATIONS.md). Status and plan: `BUILD_STATUS.md`, `FEATURE_MATRIX.md`, `REVAMP_ROADMAP.md`.
 
-Without Docker (development): start Postgres, then in `apps/api`: `npm install`, `npm run dev` (API + web on :8080) and `npx tsx src/worker.ts` (runs). Needs `tofu` on PATH.
+Without Docker (development): start Postgres, then in `apps/api`: `npm install`, `npm run dev` (API + web on :8080) and `RUNNER_MODE=local npx tsx src/worker.ts` (runs plans inside the worker: development only). Needs `tofu` on PATH.
 
 The old static demo (no accounts, sample data) still works: open `index.html`, or `docker compose -f docker-compose.static.yml up -d --build`.
 
@@ -63,7 +64,7 @@ Expected AWS cost before customers: roughly $150 to $250 per month (2 small API 
 
 ```bash
 cd apps/api && npm install && node --import tsx --test --test-concurrency=1 test/*.test.ts   # 14 tests, real Postgres + OpenTofu
-python3 tests/e2e_cloud.py      # browser: every page and flow of the SaaS, 51 checks
+python3 tests/e2e_cloud.py      # browser: every page and flow of the SaaS, 62 checks
 python3 tests/test_pricing.py   # price sync parsers
 python3 tests/qa5.py            # designer: every service, connection and check on all 5 clouds
 ```

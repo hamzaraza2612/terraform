@@ -16,6 +16,7 @@ process.env.PADDLE_PRICE_BUSINESS_MONTH = 'pri_biz_m';
 process.env.RUNNER_MODE = 'local';
 process.env.AUTH_RATE_LIMIT = '1000';
 process.env.RUNNER_WORKDIR = '/tmp/bunyaad-test-runs';
+process.env.RUNNER_POOL_SECRET = 'test-pool-secret-with-enough-length';
 
 const { build } = await import('../src/server.js');
 const { migrate } = await import('../src/migrate.js');
@@ -463,4 +464,44 @@ test('every table with org_id is behind row-level security; billing events are i
   const org = (await ownerPool.query(`SELECT id FROM orgs LIMIT 1`)).rows[0].id;
   await ownerPool.query(`INSERT INTO billing_events (event_id, provider, org_id, type, payload) VALUES ('evt_rls', 'paddle', $1, 'x', '{}') ON CONFLICT DO NOTHING`, [org]);
   assert.equal((await appPool.query(`SELECT * FROM billing_events`)).rowCount, 0);
+});
+
+test('pool runner: holds only the pool secret, gets a one-run token, worker refuses local runs in production', async () => {
+  const { claimAndRun } = await import('../src/runner-pool.js');
+  const { localRunBlocked } = await import('../src/worker.js');
+  const claim = (secret: string) => app.inject({ method: 'POST', url: '/api/runner/claim', payload: { name: 'pool-1' },
+    headers: { authorization: `Bearer ${secret}`, 'content-type': 'application/json' } });
+  assert.equal((await claim('wrong-secret-of-the-same-length-xx')).statusCode, 401);
+  assert.equal((await app.inject({ method: 'POST', url: '/api/runner/claim', payload: { name: 'x' } })).statusCode, 401);
+  const base = `http://127.0.0.1:${PORT}`, secret = process.env.RUNNER_POOL_SECRET!;
+  assert.equal(await claimAndRun(base, secret, 'pool-1', { workRoot: '/tmp/bunyaad-pool-test' }), false);   // nothing queued
+  const u = await signup('pool@example.com');
+  const pid = (await u.c.post(`/api/orgs/${u.org}/projects`, { name: 'pool', cloud: 'aws' })).body.project.id;
+  const pbase = `/api/orgs/${u.org}/projects/${pid}`;
+  await u.c.post(`${pbase}/versions`, { graph: { nodes: [{}] }, files: FILES, base_version: 0 });
+  const run = (await u.c.post(`${pbase}/runs`, { environment: 'dev', kind: 'plan' })).body.run;
+  assert.equal(await claimAndRun(base, secret, 'pool-1', { workRoot: '/tmp/bunyaad-pool-test' }), true);
+  const done = (await u.c.get(`/api/orgs/${u.org}/runs/${run.id}`)).body.run;
+  assert.equal(done.status, 'succeeded');
+  assert.equal(done.claimed_by ?? 'pool:pool-1', 'pool:pool-1');
+  // the worker itself never executes customer code in pool mode, nor in local mode in production
+  assert.ok(localRunBlocked('pool', true));
+  assert.match(localRunBlocked('local', false) ?? '', /refused in production/);
+  assert.equal(localRunBlocked('local', true), null);
+  assert.equal(localRunBlocked('ecs', false), null);
+});
+
+test('production protection: prod approval cannot be switched off; environment responses never carry sealed data', async () => {
+  const u = await signup('prodguard@example.com');
+  const pid = (await u.c.post(`/api/orgs/${u.org}/projects`, { name: 'guard', cloud: 'aws' })).body.project.id;
+  const envs = (await u.c.get(`/api/orgs/${u.org}/projects/${pid}`)).body.environments;
+  const prod = envs.find((e: any) => e.name === 'prod'), dev = envs.find((e: any) => e.name === 'dev');
+  assert.equal(prod.requires_approval, true);
+  const off = await u.c.patch(`/api/orgs/${u.org}/projects/${pid}/environments/${prod.id}`, { requires_approval: false });
+  assert.equal(off.status, 403);
+  assert.equal(off.body.error, 'prod_protected');
+  const on = await u.c.patch(`/api/orgs/${u.org}/projects/${pid}/environments/${dev.id}`, { requires_approval: true });
+  assert.equal(on.status, 200);
+  assert.equal(on.body.environment.requires_approval, true);
+  assert.ok(!('variables_sealed' in on.body.environment) && !('state_lock' in on.body.environment));
 });

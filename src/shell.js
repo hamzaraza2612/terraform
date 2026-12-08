@@ -14,7 +14,7 @@ function renderNav() {
   if (!CLOUD.on && S.page === 'deploy') S.page = 'overview';
   document.body.classList.toggle('inproj', inProject());
   const items = CLOUD.on
-    ? [['projects', 'Projects', 'book'], ['catalog', 'Service catalog', 'mods'], ['modules', 'Modules', 'mods'], ['team', 'Team', 'act'], ['billing', 'Plan & billing', 'cost']]
+    ? [['projects', 'Projects', 'book'], ['catalog', 'Service catalog', 'mods'], ['modules', 'Modules', 'mods'], ['team', 'Team', 'users'], ['billing', 'Plan & billing', 'cost']]
     : [['overview', `${esc(S.proj.name)} (demo)`, 'home'], ['catalog', 'Service catalog', 'mods'], ['modules', 'Modules', 'mods']];
   $('nav').innerHTML = `<div class="logo">${LOGO}Bunyaad</div>` + items.map(([k, l, i]) =>
     `<button class="navb" data-page="${k}"${S.page === k ? ' aria-current="page"' : ''}>${ico(i, UI)}${l}</button>`).join('') +

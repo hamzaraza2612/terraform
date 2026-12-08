@@ -25,6 +25,7 @@ COPY apps/api/package.json ./
 COPY apps/api/migrations ./migrations
 COPY --from=web /app/index.html /app/web/index.html
 COPY legal /app/web/legal
+COPY fonts /app/web/fonts
 # CA bundle for TLS to Amazon RDS (used when DB_SSL_CA points at it)
 ADD --chmod=644 https://truststore.pki.rds.amazonaws.com/global/global-bundle.pem /app/rds-ca.pem
 USER node
@@ -40,10 +41,11 @@ RUN apk add --no-cache python3 git ca-certificates openssh-client \
  && wget -qO /tmp/tofu.zip "https://github.com/opentofu/opentofu/releases/download/v${TOFU_VERSION}/tofu_${TOFU_VERSION}_linux_${TARGETARCH}.zip" \
  && unzip -o /tmp/tofu.zip tofu -d /usr/local/bin && rm /tmp/tofu.zip && tofu version
 COPY pricing /app/pricing
-ENV PRICING_SCRIPT=/app/pricing/sync.py RUNNER_MODE=local RUNNER_WORKDIR=/tmp/runs
+ENV PRICING_SCRIPT=/app/pricing/sync.py RUNNER_MODE=pool RUNNER_WORKDIR=/tmp/runs
 USER node
 HEALTHCHECK NONE
 CMD ["node", "dist/worker.js"]
 
 FROM worker AS runner
+# ECS: one task per run (BUNYAAD_RUN_TOKEN). Docker compose overrides the command with dist/runner-pool.js.
 CMD ["node", "dist/runner-task.js"]

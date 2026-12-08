@@ -1,0 +1,70 @@
+# Feature matrix
+
+**Status key:**
+- **Verified:** implemented and covered by a test.
+- **Improve:** implemented but needs work.
+- **Partial:** only part of the feature exists.
+- **UI only:** looks real but nothing is saved or runs on the server.
+- **Missing:** not built.
+- **Broken:** doesn't work.
+- **Credentials:** works only once external keys are set.
+- **Not prod-ready:** works, but not safe or solid enough for launch.
+
+Each status is backed by the evidence listed next to it.
+
+| Area | Feature | Status | Evidence / gap |
+|---|---|---|---|
+| Auth | Sign-up, login, logout, sessions | Verified | api.test "sign up…" |
+| Auth | Magic link | Verified | api.test |
+| Auth | GitHub OAuth sign-in | Credentials | Needs GITHUB_CLIENT_ID/SECRET |
+| Auth | Email verification | Missing | Any address can sign up |
+| Auth | Password reset | Partial | Magic link works as recovery; no reset form |
+| Auth | WorkOS / SSO | Missing | Phase 2 |
+| Orgs | Create/switch orgs, roles, invites, seats | Verified | api.test "roles, invites…" |
+| Orgs | API tokens | Verified | api.test |
+| Orgs | Audit log (append-only, CSV export) | Verified | api.test; no hash chain |
+| Orgs | Organization settings page | Partial | Name only, via the account menu |
+| Orgs | GDPR export / deletion | Missing | Roadmap |
+| Tenancy | RLS on every org table | Verified | api.test "every table…" |
+| Tenancy | FORCE RLS; refuse queries with no tenant | Missing | Roadmap |
+| Designer | 5 clouds, palette, drag, connect, inspector | Verified | qa5, qa_conn, e2e |
+| Designer | Zones layout ("Tidy"), changes view | Improve | Unreadable at 1280/1440; no network view |
+| Designer | Undo | Verified | qa |
+| Designer | Redo, duplicate, group, export diagram | Missing | |
+| Designer | 500+ resources | Improve | 60 fps scroll; layout and edges unreadable |
+| Designer | Text-to-blueprint box ("Generate") | Improve | Keyword match, not AI; label must say so |
+| Code | Multi-file generation, tfvars per environment, tests file | Verified | qa, e2e |
+| Code | Terraform / OpenTofu engine switch | Verified | qa |
+| Code | Editable Studio (Monaco), code → diagram sync | Missing | Code tab is read-only |
+| Code | `tofu validate` on generated code | Partial | Runs in plan; no standalone validate |
+| Import | Paste HCL → diagram | Verified | qa_ux |
+| Import | GitHub folder import (read-only, limits) | Verified | api.test "import…" |
+| Import | ZIP upload, GitLab import, module expansion | Missing | Roadmap |
+| Convert | Cross-cloud conversion (equivalence keys) | Improve | e2e; no report, confidence or pricing comparison |
+| Convert | Conversion into a new project/version | Partial | Saves a new version; doesn't create a separate project |
+| Environments | dev / staging / prod with separate encrypted state | Verified | api.test |
+| Environments | Encrypted variables, write-only secrets | Verified | api.test |
+| Environments | Custom environments, cloning, comparison, promotion | Missing | |
+| Cost | List prices × usage assumptions, per environment | Verified | qa, test_pricing |
+| Cost | Live price sync (AWS, Azure, GCP, Oracle, DO) | Credentials | AWS/GCP/DO need keys; Azure and Oracle are public |
+| Cost | Actual billing, currency setting, budget alerts | Missing | The SaaS now says "not connected" |
+| Cost | Savings suggestions | UI only | Sample data; hidden in the SaaS |
+| Security | Policy checks + one-click fixes | Verified | qa, qa5 |
+| Security | Compliance scorecard | UI only | Sample mapping; hidden in the SaaS |
+| Runs | Plan / apply / destroy / drift with OpenTofu | Verified | api.test (real tofu) |
+| Runs | Approval before apply, four-eyes | Verified | api.test |
+| Runs | Approve a reviewed plan, then apply that same plan | Missing | Approval is given before the plan exists. **Next.** |
+| Runs | Production approval cannot be turned off | Verified | api.test "production protection" |
+| Runs | Cancel (waiting runs), timeouts, reaper | Verified | api.test |
+| Runs | Isolated runner (pool / ECS), no secrets | Verified | api.test "pool runner" |
+| Runs | Self-hosted agent | Verified | api.test |
+| Runs | Cloud access via OIDC (no stored keys) | Credentials | Customer sets up a role or federation |
+| Git | GitHub pull request with generated files | Verified | api.test (mocked GitHub) |
+| Git | GitLab merge request | Partial | Code exists; no test, no UI flow |
+| Git | Webhooks, branch picker, commit history | Missing | |
+| Billing | Paddle checkout, portal, webhooks | Credentials | Verified with signed test events |
+| Modules | Private module registry | UI only | Hidden in the SaaS; roadmap |
+| Public site | Home, features, pricing, docs, security pages | Missing | Visitors see only sign-in |
+| Ops | Docker Compose (db, api, worker, isolated runner) | Improve | `compose config` valid; needs a run on a Docker host; no backup job |
+| Ops | AWS deploy via GitHub Actions | Credentials | Repo variables are not set; deploy now skips and lists them |
+| Ops | Legal pages | Not prod-ready | Placeholders for company name, address, email |

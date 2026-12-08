@@ -1,8 +1,11 @@
 # Build images, push to Amazon ECR and roll out on ECS. Uses GitHub OIDC: no AWS keys in GitHub.
 # Set repository variables: AWS_REGION, AWS_DEPLOY_ROLE_ARN, ECR_REGISTRY, ECS_CLUSTER (from infra outputs).
 name: deploy
+# Runs only after the ci workflow passed on main, so a red build never ships.
 on:
-  push:
+  workflow_run:
+    workflows: [ci]
+    types: [completed]
     branches: [main]
   workflow_dispatch:
 permissions:
@@ -10,11 +13,41 @@ permissions:
   id-token: write
 concurrency: deploy-prod
 jobs:
+  setup-check:
+    runs-on: ubuntu-latest
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    outputs:
+      ready: ${{ steps.vars.outputs.ready }}
+    steps:
+      - id: vars
+        env:
+          AWS_REGION: ${{ vars.AWS_REGION }}
+          AWS_DEPLOY_ROLE_ARN: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          ECR_REGISTRY: ${{ vars.ECR_REGISTRY }}
+          STATE_BUCKET: ${{ vars.STATE_BUCKET }}
+          DOMAIN_NAME: ${{ vars.DOMAIN_NAME }}
+          ROUTE53_ZONE_ID: ${{ vars.ROUTE53_ZONE_ID }}
+          ALERT_EMAIL: ${{ vars.ALERT_EMAIL }}
+        run: |
+          missing=""
+          for v in AWS_REGION AWS_DEPLOY_ROLE_ARN ECR_REGISTRY STATE_BUCKET DOMAIN_NAME ROUTE53_ZONE_ID ALERT_EMAIL; do
+            [ -n "$(printenv $v)" ] || missing="$missing $v"
+          done
+          if [ -n "$missing" ]; then
+            echo "::warning::Deploy skipped. Set these repository variables (Settings > Secrets and variables > Actions > Variables):$missing"
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          fi
   deploy:
+    needs: setup-check
+    if: needs.setup-check.outputs.ready == 'true'
     runs-on: ubuntu-latest
     environment: production
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
       - uses: aws-actions/configure-aws-credentials@v4
         with:
           role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
@@ -23,7 +56,7 @@ jobs:
       - name: Build and push images
         env:
           REG: ${{ vars.ECR_REGISTRY }}
-          TAG: ${{ github.sha }}
+          TAG: ${{ github.event.workflow_run.head_sha || github.sha }}
         run: |
           for t in api worker runner; do
             target=$t; [ "$t" = api ] && target=app
@@ -35,7 +68,7 @@ jobs:
       - name: Roll out the new images
         working-directory: infra/aws
         env:
-          TF_VAR_image_tag: ${{ github.sha }}
+          TF_VAR_image_tag: ${{ github.event.workflow_run.head_sha || github.sha }}
           TF_VAR_domain_name: ${{ vars.DOMAIN_NAME }}
           TF_VAR_route53_zone_id: ${{ vars.ROUTE53_ZONE_ID }}
           TF_VAR_alert_email: ${{ vars.ALERT_EMAIL }}

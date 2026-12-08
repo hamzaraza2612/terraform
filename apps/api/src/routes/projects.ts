@@ -199,6 +199,10 @@ export default async function routes(app: FastifyInstance) {
       const plan = (await tx.query('SELECT plan FROM orgs')).rows[0].plan;
       if (b.drift_hours && !has(plan, 'drift')) throw new LimitError('feature', 'Drift detection needs the Business plan');
       if (b.agent_pool_id && !has(plan, 'agents')) throw new LimitError('feature', 'Self-hosted runners need the Business plan');
+      if (b.requires_approval === false) {
+        const e = (await tx.query('SELECT name FROM environments WHERE id = $1 AND project_id = $2', [envId, id])).rows[0];
+        if (e?.name === 'prod') throw new HttpError(403, 'prod_protected', 'Production always needs an approved apply; this cannot be turned off');
+      }
       const sets = Object.entries(b).filter(([, v]) => v !== undefined);
       if (sets.length) {
         const r = await tx.query(`UPDATE environments SET ${sets.map(([k], i) => `${k} = $${i + 3}`).join(', ')} WHERE id = $1 AND project_id = $2 RETURNING *`,
@@ -206,7 +210,9 @@ export default async function routes(app: FastifyInstance) {
         if (!r.rowCount) throw new HttpError(404, 'not_found', 'Environment not found');
       }
       await audit(tx, req, 'environment.update', { type: 'environment', id: envId }, b);
-      return { environment: (await tx.query('SELECT * FROM environments WHERE id = $1', [envId])).rows[0] };
+      // Never send sealed variables or lock internals back to the browser.
+      return { environment: (await tx.query(`SELECT id, name, requires_approval, cloud_auth, agent_pool_id, drift_hours, last_drift_at
+        FROM environments WHERE id = $1`, [envId])).rows[0] };
     });
   });
 }
