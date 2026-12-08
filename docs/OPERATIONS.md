@@ -4,7 +4,7 @@
 ```sh
 ./scripts/setup-env.sh          # writes .env with fresh secrets (never overwrites; adds new settings)
 docker compose up -d --build    # db, api, worker, orchestrator (+ builds the job image)
-sudo ./scripts/runner-firewall.sh   # network policy for job containers: run after every reboot
+sudo ./scripts/install-runner-firewall.sh   # once: network policy as a boot service (systemd)
 docker compose exec api node dist/preflight.js   # what is still missing, in plain words
 ```
 
@@ -13,7 +13,7 @@ docker compose exec api node dist/preflight.js   # what is still missing, in pla
 - **In `.env`:** set `BIND_ADDRESS=127.0.0.1` (so port 8080 is reachable only from the machine itself) and `PUBLIC_URL=https://your-domain`.
 - **Headers:** the proxy must pass `Host`; the app checks the `Origin` header against it.
 - **Nothing internal is published.** Postgres sits on an internal network. Job containers (one per run) reach the API and the internet, but never the database, the host or cloud metadata (with `runner-firewall.sh` installed).
-- **Run the firewall script at boot,** for example from a systemd unit. Without it, job containers can reach services on the host.
+- **The policy is a boot service** (`bunyaad-runner-firewall.service`, which runs after Docker and again whenever Docker restarts). The orchestrator checks it from inside the job network before claiming any run. If it is missing, no run starts and the orchestrator log says why: `docker compose logs orchestrator`. Runs wait in the queue until it is back. Without systemd, run `scripts/runner-firewall.sh` from your init system after Docker starts.
 - **Use IMDSv2 with a hop limit of 1 on cloud VMs.** This is a second guard for the metadata service.
 
 ## Backups

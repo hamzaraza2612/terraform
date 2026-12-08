@@ -32,7 +32,11 @@ job container per run (OpenTofu)       worker
 | agent | The customer's machine | The customer's own credentials |
 | `local` | Inside the worker | Everything. Tests and development only; production refuses it |
 
-The orchestrator (`runner-orchestrator.ts`) holds `RUNNER_POOL_SECRET` and the Docker socket. It claims a run, gets a one-run token, and runs `docker run` with only `BUNYAAD_URL` and `BUNYAAD_RUN_TOKEN` (passed by name, so they never appear in argv). After the container exits, it fails the run if the job didn't report (crash, OOM or timeout).
+The orchestrator (`runner-orchestrator.ts`) holds `RUNNER_POOL_SECRET` and the Docker socket and runs no customer code.
+- **Before every claim** (cached for `POLICY_RECHECK_SEC`, default 60 s), it runs `net-probe.ts` in a throwaway container on the job network. The policy must answer "administratively prohibited" for metadata, private ranges and the host; the API must be reachable; and IPv6 must have no global address or default route. Otherwise nothing is claimed (fail closed). `scripts/install-runner-firewall.sh` installs the policy as a systemd unit that runs after Docker.
+- **For each run** it starts one container: `docker run -i`, with the token written to stdin (not in argv, not in the env). The container runs `--user 0:0 --cap-drop ALL --cap-add CHOWN,SETUID,SETGID,KILL --security-opt no-new-privileges --read-only`, a tmpfs `/tmp` (exec), pids/memory/cpu limits, `--rm`, and the job network.
+
+**Inside a job container there are two users.** The **agent** (`runner-task.ts`, root with those four capabilities) alone holds the run token and calls the runner control API (job, logs, plan, finish). **OpenTofu, providers and provisioners** run as uid 1000 in their own process group. They can't read the agent's `/proc` entries, memory or stdin, and they can't signal it; every uid-1000 process is killed after each OpenTofu command. The agent reads files that customer code wrote (the plan) only after those processes are gone, without following links, and with a size limit. Customer code can read only what OpenTofu itself needs: the state token, the OIDC token file and variables, all scoped to this run's environment, and none of them accepted by the runner control API.
 
 ### Apply and destroy: reviewed plans
 1. Request: the run is created queued, in the plan phase. A unique index allows one apply/destroy per environment to be queued, waiting or running.
