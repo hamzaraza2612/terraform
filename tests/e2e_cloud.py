@@ -170,7 +170,9 @@ try:
 
         # ---- account menu: team and billing
         pg.click("details.acct summary"); pg.click(".acct [data-page=team]"); pg.wait_for_selector("#inv")
-        pg.fill("#inv-email", "sara@example.com"); pg.click("#inv button"); pg.wait_for_timeout(800)
+        pg.fill("#inv-email", "sara@example.com"); pg.click("#inv button")
+        try: pg.wait_for_function("document.querySelector('main').innerText.includes('sara@example.com')", timeout=10000)
+        except Exception: pass
         ok("invite appears as pending", "sara@example.com" in pg.inner_text("main"))
         pg.fill("#tok-name", "github-actions"); pg.click("#tok button"); pg.wait_for_timeout(800)
         ok("API token shown once", "bny_" in pg.inner_text("main"))
