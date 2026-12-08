@@ -5,7 +5,8 @@
 // targets (closed host port: ECONNREFUSED; unrouted private or metadata address: timeout).
 //   node dist/net-probe.js <api-host> <api-port>      -> prints one JSON line, exit 0 when the policy holds
 import { readFileSync } from 'node:fs';
-import { connect } from 'node:net';
+import { connect, isIP } from 'node:net';
+import { lookup } from 'node:dns/promises';
 import { fileURLToPath } from 'node:url';
 
 export function tryConnect(host: string, port: number, ms = 2500): Promise<string> {
@@ -48,12 +49,13 @@ export const BLOCKED = [
   ['private-192', '192.168.255.1', 443], ['cgnat', '100.64.255.1', 443],
 ] as const;
 
-export async function probe(apiHost: string, apiPort: number) {
+export async function probe(apiHost: string, apiPort: number, peer?: string) {
   const gw = gateway();
   const results: Record<string, string> = {};
   // The kernel rate-limits ICMP errors per destination, so probe one target at a time and retry a target
   // that timed out: with the policy, a retry gets the "prohibited" answer; without it, it times out again.
-  const targets: [string, string | null, number][] = [...BLOCKED.map(([n, h, p]) => [n, h, p] as [string, string, number]), ['host', gw, 2375]];
+  const targets: [string, string | null, number][] = [...BLOCKED.map(([n, h, p]) => [n, h, p] as [string, string, number]), ['host', gw, 2375],
+    ['peer-job', peer && peer !== 'none' ? peer : null, 7070], ['api-other-port', apiHost, 22]];
   for (const [name, host, port] of targets) {
     let r = host ? 'timeout' : 'no-gateway';
     for (let i = 0; host && i < 4; i++) {
@@ -65,7 +67,8 @@ export async function probe(apiHost: string, apiPort: number) {
   }
   results.api = await tryConnect(apiHost, apiPort);
   const problems = [
-    ...[...BLOCKED.map(b => b[0]), 'host'].filter(k => results[k] !== 'EHOSTUNREACH').map(k => `${k}: ${results[k]} (expected blocked by policy)`),
+    ...[...BLOCKED.map(b => b[0]), 'host', 'peer-job', 'api-other-port'].filter(k => results[k] !== 'EHOSTUNREACH').map(k => `${k}: ${results[k]} (expected blocked by policy)`),
+    ...(await dnsWorks(apiHost) ? [] : [`dns: cannot resolve ${apiHost}`]),
     ...(results.api === 'open' ? [] : [`api: ${results.api} (jobs must reach the API)`]),
     ...ipv6Exposure(),
   ];
@@ -73,5 +76,7 @@ export async function probe(apiHost: string, apiPort: number) {
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
-  probe(process.argv[2] ?? 'api', Number(process.argv[3] ?? 8080)).then(r => { console.log(JSON.stringify(r)); process.exit(r.ok ? 0 : 1); });
+  probe(process.argv[2] ?? 'api', Number(process.argv[3] ?? 8080), process.argv[4]).then(r => { console.log(JSON.stringify(r)); process.exit(r.ok ? 0 : 1); });
 }
+
+async function dnsWorks(host: string) { if (isIP(host)) return true; try { await lookup(host); return true; } catch { return false; } }

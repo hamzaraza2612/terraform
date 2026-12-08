@@ -7,7 +7,7 @@ command -v systemctl >/dev/null || { echo "systemd not found: run scripts/runner
 here=$(cd "$(dirname "$0")/.." && pwd)
 mkdir -p /opt/bunyaad/scripts
 install -m 0755 "$here/scripts/runner-firewall.sh" /opt/bunyaad/scripts/runner-firewall.sh
-[ -f /etc/default/bunyaad-runner-firewall ] || printf 'JOBS=172.29.0.128/25\nSUBNET=172.29.0.0/24\nBRIDGE=bny-jobs0\n' > /etc/default/bunyaad-runner-firewall
+[ -f /etc/default/bunyaad-runner-firewall ] || printf 'JOBS=172.29.0.128/25\nSUBNET=172.29.0.0/24\nBRIDGE=bny-jobs0\nAPI_IP=172.29.0.2\nAPI_PORT=8080\n' > /etc/default/bunyaad-runner-firewall
 install -m 0644 "$here/deploy/systemd/bunyaad-runner-firewall.service" /etc/systemd/system/bunyaad-runner-firewall.service
 systemctl daemon-reload
 systemctl enable --now bunyaad-runner-firewall.service

@@ -1,5 +1,5 @@
 import { spawn } from 'node:child_process';
-import { chmodSync, chownSync, closeSync, constants as FS, fstatSync, lchownSync, lstatSync, mkdirSync, openSync, readdirSync, readSync, rmSync, writeFileSync, existsSync } from 'node:fs';
+import { chmodSync, chownSync, closeSync, constants as FS, fstatSync, lchownSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, rmSync, writeFileSync, existsSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { dirname, join, resolve } from 'node:path';
 
@@ -27,23 +27,47 @@ export interface RunResult { ok: boolean; exitCode: number; summary: { add: numb
 // signal it. reapAll: after every OpenTofu command, kill every other process in the container, so no
 // customer process outlives the command (set only inside a disposable job container).
 export interface ExecOptions { mode: 'docker' | 'local'; image: string; tofuBin: string; workRoot: string; timeoutMin: number; network?: string;
-  runAs?: { uid: number; gid: number }; reapAll?: boolean }
+  runAs?: { uid: number; gid: number }; reapAll?: boolean; tainted?: boolean }
 export const MAX_PLAN_FILE = 25 * 1024 * 1024;
 
-/** Read a file the customer's process wrote, without following links and only once nothing of theirs runs. */
-export function readCustomerFile(path: string, max: number): Buffer {
-  const st = lstatSync(path);
-  if (!st.isFile()) throw new Error('not a regular file');
-  if (st.size > max) throw new Error('file too large');
-  if (process.getuid?.() === 0) lchownSync(path, 0, 0);                 // take ownership: it may be mode 000
-  const fd = openSync(path, FS.O_RDONLY | FS.O_NOFOLLOW);
+/** Read a file the customer's process wrote. Call only after waitForNoProcesses(): nothing of theirs runs.
+ *  Opened with O_NOFOLLOW|O_NONBLOCK (no symlinks, no FIFO hangs); every check is made on the open descriptor. */
+export function readCustomerFile(path: string, max: number, ownerUid?: number): Buffer {
+  let fd: number;
+  try { fd = openSync(path, FS.O_RDONLY | FS.O_NOFOLLOW | FS.O_NONBLOCK); }
+  catch (e: any) { throw new Error(e.code === 'ELOOP' ? 'plan file is a symbolic link' : `plan file cannot be opened (${e.code})`); }
   try {
     const f = fstatSync(fd);
-    if (!f.isFile() || f.size > max) throw new Error('not a regular file');
+    if (!f.isFile()) throw new Error('plan file is not a regular file');
+    if (f.nlink !== 1) throw new Error('plan file has extra hard links');
+    if (ownerUid !== undefined && f.uid !== ownerUid) throw new Error('plan file has an unexpected owner');
+    if (f.size > max) throw new Error('plan file too large');
     const buf = Buffer.alloc(f.size); let off = 0;
     while (off < f.size) { const n = readSync(fd, buf, off, f.size - off, off); if (n <= 0) break; off += n; }
-    return buf.subarray(0, off);
+    if (off !== f.size) throw new Error('plan file changed while reading');
+    return buf;
   } finally { closeSync(fd); }
+}
+
+/** Processes still owned by uid (alive or zombie), from /proc. */
+export function processesOf(uid: number): number[] {
+  const out: number[] = [];
+  for (const d of readdirSync('/proc')) {
+    if (!/^\d+$/.test(d)) continue;
+    try { const m = readFileSync(`/proc/${d}/status`, 'utf8').match(/^Uid:\s+(\d+)/m); if (m && Number(m[1]) === uid) out.push(Number(d)); } catch { /* gone */ }
+  }
+  return out;
+}
+
+/** Kill everything of uid and wait until /proc shows none of its processes (tini reaps zombies). */
+export async function waitForNoProcesses(uid: number, ms = 5000): Promise<boolean> {
+  const end = Date.now() + ms;
+  for (;;) {
+    reapAll();
+    if (!processesOf(uid).length) return true;
+    if (Date.now() > end) return false;
+    await new Promise(r => setTimeout(r, 50));
+  }
 }
 
 const SAFE = /^(?!\/)(?!.*\.\.)[A-Za-z0-9_./-]+$/;
@@ -111,7 +135,13 @@ function run(cmd: string, args: string[], env: Record<string, string>, cwd: stri
     };
     p.stdout.on('data', onData); p.stderr.on('data', onData);
     p.on('error', e => { log(`Could not start ${cmd}: ${e.message}`); });
-    p.on('close', code => { clearTimeout(timer); if (buf) log(buf); killGroup('SIGKILL'); if (o?.reapAll) reapAll(); res(code ?? 1); });
+    p.on('close', async code => {
+      clearTimeout(timer); if (buf) log(buf); killGroup('SIGKILL');
+      if (o?.reapAll && o.runAs && !(await waitForNoProcesses(o.runAs.uid))) {
+        log('Customer processes could not be stopped; the run is stopped for safety.'); o.tainted = true; return res(1);
+      }
+      res(code ?? 1);
+    });
   });
 }
 
@@ -183,9 +213,10 @@ export async function execute(job: Job, o: ExecOptions, log: (line: string) => v
     if (job.kind === 'plan') return { ok: true, exitCode: 0, summary };
     // apply/destroy, plan phase: hand the saved plan back for review. Nothing is applied in this phase.
     log('Plan saved for review. Nothing is applied until this exact plan is approved.');
-    return { ok: true, exitCode: 0, summary, plan: readCustomerFile(join(dir, 'bunyaad.plan'), MAX_PLAN_FILE) };
+    if (o.tainted) return { ok: false, exitCode: 1, summary: { ...summary, error: 'customer processes survived' } };
+    return { ok: true, exitCode: 0, summary, plan: readCustomerFile(join(dir, 'bunyaad.plan'), MAX_PLAN_FILE, o.runAs?.uid) };
   } finally {
-    try { if (existsSync(dir)) { if (o.runAs && process.getuid?.() === 0) chownTree(dir, 0, 0); rmSync(dir, { recursive: true, force: true }); } }
+    try { if (existsSync(dir)) { if (!(o.runAs && o.tainted)) { if (o.runAs && process.getuid?.() === 0) chownTree(dir, 0, 0); rmSync(dir, { recursive: true, force: true }); } } }
     catch { /* customer code may have locked files down; the job container and its tmpfs are discarded anyway */ }
   }
 }
