@@ -33,6 +33,8 @@ export function checkSettings(): Finding[] {
   const rm = env.RUNNER_MODE ?? 'docker';
   add(rm !== 'local' || !prod, 'Customer code never runs inside the worker (RUNNER_MODE is not local)',
     'Use RUNNER_MODE=pool with the compose "runner" service, or ecs on AWS. local would run customer OpenTofu next to the database password and MASTER_KEY');
+  add(env.RUNNER_NETWORK_POLICY !== 'off-unsafe-dev-only', 'Job network policy is enforced (RUNNER_NETWORK_POLICY is not off)',
+    'Remove RUNNER_NETWORK_POLICY=off-unsafe-dev-only: it lets customer jobs reach each other, the host and cloud metadata');
   if (rm === 'pool') add((env.RUNNER_POOL_SECRET ?? '').length >= 24, 'RUNNER_POOL_SECRET is set (24+ characters)', 'Run scripts/setup-env.sh again; it adds the secret without touching other settings');
 
   const ep = env.EMAIL_PROVIDER ?? 'log';

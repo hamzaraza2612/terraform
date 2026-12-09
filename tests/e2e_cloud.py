@@ -95,7 +95,7 @@ try:
         # ---- overview dashboard
         tab(pg, "overview"); pg.wait_for_timeout(500)
         t = pg.inner_text("main")
-        ok("dashboard shows health, findings, cost and resources", all(x in t for x in ["Health", "Open findings", "Monthly cost", "Resources"]), t[:300])
+        ok("dashboard shows health, findings, cost and resources", all(x in t for x in ["Health", "Open findings", "Estimated monthly cost", "Resources"]), t[:300])
         ok("dashboard draws the architecture preview", pg.locator("svg.mm rect").count() >= 8)
         ok("dashboard lists environments and versions", "Environments" in t and "v1" in t)
         ok("no sample billing in the cloud app", "sample" not in t.lower())

@@ -23,7 +23,7 @@ git clone https://github.com/hamzaraza2612/terraform.git
 cd terraform
 ./scripts/setup-env.sh          # writes .env with fresh secrets; on upgrades it only adds new settings
 docker compose up -d --build    # db, api, worker and the runner orchestrator
-sudo ./scripts/runner-firewall.sh   # network policy for job containers (after every reboot)
+sudo ./scripts/install-runner-firewall.sh   # job network policy as a boot service; nothing runs without it
 # open http://localhost:8080 and create an account
 ```
 

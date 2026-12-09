@@ -47,7 +47,7 @@ Each status is backed by the evidence listed next to it.
 | Environments | Custom environments, cloning, comparison, promotion | Missing | |
 | Cost | List prices × usage assumptions, per environment | Verified | qa, test_pricing |
 | Cost | Live price sync (AWS, Azure, GCP, Oracle, DO) | Credentials | AWS/GCP/DO need keys; Azure and Oracle are public |
-| Cost | Actual billing, currency setting, budget alerts | Missing | The SaaS now says "not connected" |
+| Cost | Actual billing, currency setting, budget alerts | Missing | The SaaS labels every figure as a list-price estimate and says Bunyaad does not read the cloud bill |
 | Cost | Savings suggestions | UI only | Sample data; hidden in the SaaS |
 | Security | Policy checks + one-click fixes | Verified | qa, qa5 |
 | Security | Compliance scorecard | UI only | Sample mapping; hidden in the SaaS |
@@ -62,8 +62,11 @@ Each status is backed by the evidence listed next to it.
 | Runs | Network policy fails closed (canary before claims, boot service, IPv6) | Verified | tests/runner_isolation.py (no claims without rules, reboot with queued job, rules removed at runtime); systemd unit verified with `systemd-analyze` only |
 | Runs | Job-to-job isolation (jobs reach only the API IP and port, DNS and the public internet) | Verified | tests/runner_isolation.py §7: two jobs at once, a listener in one, the other scans the whole job range and is blocked; API, other API ports, DNS; an injected job-to-job ACCEPT and an unhooked chain both stop claims. Public registry reach checked in CI only |
 | Runs | Customer processes stopped and reaped before files are read; files read by fd (no follow, regular file, one link, owner, size) | Verified | tests/runner_isolation.py §8 (setsid/double-fork lingerers, symlink to the agent's /proc, a file swapped under a running loop, hard link, root-owned, oversized) |
-| Runs | Plan-phase read-only cloud identity (AWS, Azure, GCP); OIDC subject bound to org, project, environment and phase | Verified (emulated) | api.test "cloud identity": local STS-style trust check. Not tested in a real AWS, Azure or GCP account. See docs/CLOUD_IDENTITY.md |
-| Runs | Managed plan/apply for OCI and DigitalOcean | Unsupported | No OIDC write/read split; refused with `unsupported_managed`. Use a self-hosted agent |
+| Runs | Firewall lifecycle: job-to-job rejected in any state; make-before-break replacement; no removal while jobs run; each job checks the policy before and during the run; watchdog stops jobs on loss | Verified | tests/runner_isolation.py §9 (established flow cut, 5 replacements with 0 leaks + control, refused removal, rules flushed and higher-priority ACCEPT with two running jobs: both stopped, no claims, recovery) |
+| Runs | Managed runs refuse customer-supplied cloud credentials (variables, provider auth, role chaining, credential files); no ambient credentials | Verified (known paths) | api.test "managed runs: no alternative…". Runtime downloads by plan code cannot be stopped (docs/CLOUD_IDENTITY.md) |
+| Runs | Plan-phase read-only cloud identity (AWS, Azure, GCP); OIDC subject bound to org, project, environment and phase; identities only as complete pairs | Verified (emulated) | api.test "cloud identity": local STS-style trust check. Not tested in a real AWS, Azure or GCP account. See docs/CLOUD_IDENTITY.md |
+| Runs | Managed plan/apply for OCI and DigitalOcean | Unsupported | No OIDC write/read split; plans and applies refused with `unsupported_managed`. Use a self-hosted agent |
+| Ops | Go-live check (preflight) | Verified | tests/preflight_check.py in CI: NOT READY for broken/unsafe settings, READY for complete ones, real migrated database |
 | Runs | AWS: one Fargate task per run, runner-only execution role | Not prod-ready | Code reviewed and `tofu fmt` clean; not applied to an AWS account |
 | Runs | Self-hosted agent | Verified | api.test |
 | Runs | Cloud access via OIDC (no stored keys) | Credentials | Customer sets up a role or federation |

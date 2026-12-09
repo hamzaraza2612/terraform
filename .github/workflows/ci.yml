@@ -53,9 +53,10 @@ jobs:
           ISO_DB: postgres://postgres:postgres@localhost:5432/bunyaad_iso
           ISO_EXPECT_INTERNET: "1"
         run: sudo env "PATH=$PATH" "ISO_DB=$ISO_DB" "ISO_EXPECT_INTERNET=$ISO_EXPECT_INTERNET" "HOME=$HOME" python3 tests/runner_isolation.py
-      - name: Go-live check script runs
-        working-directory: apps/api
-        run: npm run -s preflight -- --no-db > /tmp/preflight.txt || true; cat /tmp/preflight.txt   # settings are absent in CI; this proves the script runs
+      - name: Go-live check (NOT READY for broken or unsafe settings, READY for complete ones, real migrated database)
+        env:
+          PREFLIGHT_DB: postgres://postgres:postgres@localhost:5432/bunyaad_e2e
+        run: python3 tests/preflight_check.py
       - name: Infra format
         run: tofu fmt -check -recursive infra
       - name: Dependency audit

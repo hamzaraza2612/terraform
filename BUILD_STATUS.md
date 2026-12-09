@@ -64,18 +64,30 @@ Read this first when resuming work. The plan is in `REVAMP_ROADMAP.md`, the gaps
 - **Strict ZIP validation** in `plan-file.ts`.
 - **Cleanup.** Kill and reap every uid 1000 process before reading files (`--init`); fd-based file checks; a run with surviving processes fails and its files are not touched.
 
+## Branch `revamp/p0-launch-blockers` (stacked on PR #7; PR #8)
+- **Firewall lifecycle.** Job-to-job and job-to-private traffic is rejected in any state, before any "established" acceptance. Replacement is make-before-break by generation. There is no `ExecStop`, and `--remove` is refused while jobs run.
+- **Policy loss stops work.** Each job's agent checks the policy before customer code and every 10 s; the orchestrator's watchdog kills running jobs on a gap. The claim cache is 15 s and gates only claims.
+- **Managed runs: no alternative credentials.** `credential-guard.ts` refuses stored credential variables, provider auth settings, role chaining and credential files. OpenTofu runs with no ambient credentials. Identities are saved only as complete pairs, and OCI/DO are refused for all managed runs.
+- **Launch.**
+  - The README uses the firewall installer.
+  - The CI go-live check asserts outcomes (`tests/preflight_check.py`), and preflight fails if the network policy is switched off.
+  - Port 8080 binds 127.0.0.1 by default.
+  - The rollback, TLS and backup checklist is in `docs/LAUNCH.md`.
+  - Cost figures are labelled list-price estimates.
+
 ## Test results (local; Postgres 16 and tofu 1.10.7)
 | Suite | Result |
 |---|---|
-| `apps/api npm test` | 27/27 pass on PR #7 (new: cloud identity by phase; 11 hostile ZIP archives); 26/26 on PR #6 (new: plan-file parser hostile inputs); 25/25 on PR #5 (new: plan file plain/encrypted, reviewed plans, concurrent applies, runner tokens, runner termination, orchestrator, FORCE RLS, tenant mutation + pool reuse) |
+| `apps/api npm test` | 28/28 pass on PR #8 (new: managed runs refuse alternative credentials; identity pairs; job agent enforces the network policy itself); 27/27 on PR #7 (new: cloud identity by phase; 11 hostile ZIP archives); 26/26 on PR #6 (new: plan-file parser hostile inputs); 25/25 on PR #5 (new: plan file plain/encrypted, reviewed plans, concurrent applies, runner tokens, runner termination, orchestrator, FORCE RLS, tenant mutation + pool reuse) |
 | `apps/api tsc --noEmit` | clean |
-| `tests/e2e_cloud.py` | 67/67 pass on PR #7 and on `revamp/p0-first-run` (62/62 on the first branch) (new: sample-data sweep, empty board, dev default, no third-party requests, font cache) |
+| `tests/e2e_cloud.py` | 67/67 pass on PR #8 and PR #7 and on `revamp/p0-first-run` (62/62 on the first branch) (new: sample-data sweep, empty board, dev default, no third-party requests, font cache) |
 | `tests/qa.py`, `qa5.py`, `qa_ux.py` | pass |
 | `tests/qa_conn.py` | pass (it failed on `main` locally: the drop point fell outside a zoomed node; fixed, plus a 24 px target check) |
 | `tests/test_pricing.py` | pass |
 | `docker compose config` | valid |
-| `tests/runner_isolation.py` | 64/64 pass with real Docker on PR #7 (new: cross-run scan with two concurrent jobs, peer canary, injected ACCEPT and unhooked chain, lingering processes, symlink/replace/hard link/owner/size). 44/44 on PR #6: a malicious provider (plan) and provisioner (apply) cannot read the run token or use any credential on the runner control API; agent environ, memory and stdin unreadable; no claims without the network policy; reboot and runtime rule removal; host, private, metadata, API, IPv6; timeout kill; 2 controls |
-| `tests/e2e_plans.py` | 34/34 pass (also on PR #7): plan review in the browser, light and dark, 1440 and 390 px
+| `tests/runner_isolation.py` | 83/83 pass with real Docker on PR #8 (new §9: established flow cut on install; 5 replacements with 0 leaks plus a 0.4 s-gap control; removal refused while jobs run; rules flushed and a higher-priority ACCEPT while two real jobs run: both stopped in 11.6 s / 9.4 s, no claims, recovery). 64/64 on PR #7 (new: cross-run scan with two concurrent jobs, peer canary, injected ACCEPT and unhooked chain, lingering processes, symlink/replace/hard link/owner/size). 44/44 on PR #6: a malicious provider (plan) and provisioner (apply) cannot read the run token or use any credential on the runner control API; agent environ, memory and stdin unreadable; no claims without the network policy; reboot and runtime rule removal; host, private, metadata, API, IPv6; timeout kill; 2 controls |
+| `tests/preflight_check.py` | 14/14 pass: NOT READY for missing, dev, http, local-runner, policy-off, short-secret and template-legal settings; READY for complete ones; real migrated database |
+| `tests/e2e_plans.py` | 34/34 pass (also on PR #7 and #8): plan review in the browser, light and dark, 1440 and 390 px
 | `infra/aws` | `tofu fmt -check` clean; `tofu validate`/`plan` not run (provider registry blocked here) |
 
 **Not run here:**
