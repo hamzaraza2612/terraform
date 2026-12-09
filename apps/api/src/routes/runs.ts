@@ -8,6 +8,8 @@ import { has, LimitError, planOf } from '../plans.js';
 import { loadProject, projectParam } from './projects.js';
 import { usageThisMonth } from './orgs.js';
 import { planInvalid } from '../runs.js';
+import { credentialProblems } from '../credential-guard.js';
+import { readVars } from './projects.js';
 
 const Uuid = z.string().uuid();
 
@@ -39,11 +41,16 @@ export default async function routes(app: FastifyInstance) {
       // Oracle and DigitalOcean have no federated (OIDC) identity Bunyaad can scope to a read-only plan
       // phase, so managed runners cannot run them safely. They work on a self-hosted runner pool.
       const proj = (await tx.query('SELECT cloud FROM projects WHERE id = $1', [id])).rows[0];
-      if (['oci', 'do'].includes(proj?.cloud) && !env.agent_pool_id && b.kind !== 'plan')
-        throw new HttpError(400, 'unsupported_managed', 'Applies on Oracle Cloud and DigitalOcean need a self-hosted runner: they have no short-lived, read-only identity for managed runs');
+      if (['oci', 'do'].includes(proj?.cloud) && !env.agent_pool_id)
+        throw new HttpError(400, 'unsupported_managed', 'Oracle Cloud and DigitalOcean need a self-hosted runner: they have no short-lived, read-only identity for managed runs');
       const v = (await tx.query(`SELECT id, version FROM design_versions WHERE project_id = $1 ${b.version ? 'AND version = $2' : ''} ORDER BY version DESC LIMIT 1`,
         b.version ? [id, b.version] : [id])).rows[0];
       if (!v) throw new HttpError(400, 'no_version', 'Save the design first');
+      if (!env.agent_pool_id) {   // managed: only Bunyaad's phase-bound identity (checked again when a runner claims it)
+        const files = (await tx.query('SELECT files FROM design_versions WHERE id = $1', [v.id])).rows[0]?.files ?? {};
+        const bad = credentialProblems(files, readVars(o.id, env.variables_sealed));
+        if (bad.length) throw new HttpError(400, 'static_credentials', `Managed runs use only Bunyaad's short-lived cloud identity, never keys you supply. Remove: ${bad.slice(0, 5).join('; ')}${bad.length > 5 ? ` (+${bad.length - 5} more)` : ''}. To use your own credentials, run on a self-hosted runner.`);
+      }
       const active = (await tx.query(`SELECT 1 FROM runs WHERE environment_id = $1 AND kind <> 'plan' AND status IN ('queued','running','needs_approval')`, [env.id])).rows[0];
       if (active && !['plan', 'drift'].includes(b.kind)) throw new HttpError(409, 'busy', 'Another apply is waiting or running on this environment');
       // apply/destroy start with a plan; approval (when the environment needs it) is given on that plan.

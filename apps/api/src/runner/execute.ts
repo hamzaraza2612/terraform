@@ -2,6 +2,7 @@ import { spawn } from 'node:child_process';
 import { chmodSync, chownSync, closeSync, constants as FS, fstatSync, lchownSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, rmSync, writeFileSync, existsSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { dirname, join, resolve } from 'node:path';
+import { noAmbientCredentials } from '../credential-guard.js';
 
 // Runs OpenTofu for one job in a fresh directory, in a container (managed) or on the host (agent/dev).
 // The job carries everything: files, state-backend credentials, and cloud identity (OIDC token).
@@ -18,6 +19,7 @@ export interface Job {
   variables?: Record<string, { value: string; sensitive: boolean }>;
   phase?: 'plan' | 'apply';             // apply/destroy runs: 'plan' saves a plan for review, 'apply' applies it
   plan?: { b64: string; sha256: string };  // apply phase only: the exact plan that was approved
+  managed?: boolean;                    // Bunyaad's runners: cloud access only through the phase-bound OIDC identity
 }
 
 export interface RunResult { ok: boolean; exitCode: number; summary: { add: number; change: number; destroy: number; drift?: boolean; error?: string }; plan?: Buffer }
@@ -102,6 +104,7 @@ export function prepare(job: Job, root: string): string {
   mkdirSync(join(dir, '.bunyaad'), { recursive: true, mode: 0o700 });
   for (const [p, content] of Object.entries(job.files)) {
     if (!SAFE.test(p)) throw new Error(`Refusing unsafe file path: ${p}`);
+    if (p === '.bunyaad' || p.startsWith('.bunyaad/')) throw new Error(`Refusing a file in Bunyaad's own directory: ${p}`);
     const full = resolve(dir, p);
     if (!full.startsWith(dir + '/')) throw new Error(`Refusing file outside the run directory: ${p}`);
     mkdirSync(dirname(full), { recursive: true });
@@ -123,6 +126,7 @@ function backendEnv(job: Job): Record<string, string> {
 
 function run(cmd: string, args: string[], env: Record<string, string>, cwd: string, log: (l: string) => void, timeoutMs: number, secrets: string[], o?: ExecOptions): Promise<number> {
   return new Promise(res => {
+    if (o?.tainted) { log('Not started: the run was stopped for safety.'); return res(1); }
     const p = spawn(cmd, args, { cwd, env: { PATH: process.env.PATH ?? '/usr/bin:/bin', HOME: cwd, ...env }, stdio: ['ignore', 'pipe', 'pipe'],
       detached: true, ...(o?.runAs ? { uid: o.runAs.uid, gid: o.runAs.gid } : {}) });
     const killGroup = (sig: NodeJS.Signals) => { try { process.kill(-p.pid!, sig); } catch { /* gone */ } };
@@ -152,7 +156,15 @@ export async function execute(job: Job, o: ExecOptions, log: (line: string) => v
   const inner = o.mode === 'docker' ? '/work' : dir;
   if (job.cloud_auth?.gcp_workload_provider && job.oidc) writeFileSync(join(dir, '.bunyaad/gcp.json'), gcpCredentialConfig(job, inner));
   const vars = Object.fromEntries(Object.entries(job.variables ?? {}).map(([k, x]) => [`TF_VAR_${k}`, x.value]));
-  const env = { ...backendEnv(job), ...cloudEnv(job, inner), ...vars };
+  // Managed runs: HOME is an empty directory outside the workspace, and SDK credential files, CLI logins and
+  // instance metadata are switched off, so the only cloud identity is the one in cloudEnv().
+  // (.bunyaad is Bunyaad's own: project files may not use it, and it is emptied here first.)
+  let home: string | null = null;
+  if (job.managed) {
+    home = `${inner}/.bunyaad/home`;
+    rmSync(join(dir, '.bunyaad/home'), { recursive: true, force: true }); mkdirSync(join(dir, '.bunyaad/home'), { mode: 0o700 });
+  }
+  const env = { ...backendEnv(job), ...vars, ...(home ? noAmbientCredentials(home) : {}), ...cloudEnv(job, inner) };
   const secrets = [job.backend.password, job.oidc?.token ?? '', ...Object.values(job.variables ?? {}).filter(x => x.sensitive && x.value.length >= 4).map(x => x.value)];
   const varFile = job.environment && job.files[`envs/${job.environment}.tfvars`] ? [`-var-file=envs/${job.environment}.tfvars`] : [];
   const deadline = Date.now() + o.timeoutMin * 60e3;
@@ -171,7 +183,7 @@ export async function execute(job: Job, o: ExecOptions, log: (line: string) => v
     if (o.mode === 'local') return run(o.tofuBin, args, env, dir, lg, left, secrets, o);
     const d = ['run', '--rm', '-v', `${dir}:/work`, '-w', '/work', '--user', '1000:1000', '--cpus', '1', '--memory', '2g', '--pids-limit', '512',
       '--cap-drop', 'ALL', '--security-opt', 'no-new-privileges', ...(o.network ? ['--network', o.network] : []),
-      ...Object.keys(env).flatMap(k => ['-e', k]), '-e', 'HOME=/work', o.image, ...args];
+      ...Object.keys(env).flatMap(k => ['-e', k]), ...('HOME' in env ? [] : ['-e', 'HOME=/work']), o.image, ...args];
     return run('docker', d, env, dir, lg, left, secrets);
   };
   const summary = { add: 0, change: 0, destroy: 0 } as RunResult['summary'];
