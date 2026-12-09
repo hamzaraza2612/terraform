@@ -7,7 +7,7 @@ import { audit, count } from '../audit.js';
 import { has, LimitError, planOf } from '../plans.js';
 import { loadProject, projectParam } from './projects.js';
 import { usageThisMonth } from './orgs.js';
-import { planInvalid } from '../runs.js';
+import { planInvalid, managedApplyAllowed } from '../runs.js';
 import { credentialProblems } from '../credential-guard.js';
 import { readVars } from './projects.js';
 
@@ -41,6 +41,8 @@ export default async function routes(app: FastifyInstance) {
       // Oracle and DigitalOcean have no federated (OIDC) identity Bunyaad can scope to a read-only plan
       // phase, so managed runners cannot run them safely. They work on a self-hosted runner pool.
       const proj = (await tx.query('SELECT cloud FROM projects WHERE id = $1', [id])).rows[0];
+      if (['apply', 'destroy'].includes(b.kind) && !env.agent_pool_id && !managedApplyAllowed())
+        throw new HttpError(403, 'managed_apply_disabled', 'Applies on Bunyaad\'s runners are turned off on this server until cloud identities are verified in real accounts. Plans and drift checks work; to apply now, use a self-hosted runner.');
       if (['oci', 'do'].includes(proj?.cloud) && !env.agent_pool_id)
         throw new HttpError(400, 'unsupported_managed', 'Oracle Cloud and DigitalOcean need a self-hosted runner: they have no short-lived, read-only identity for managed runs');
       const v = (await tx.query(`SELECT id, version FROM design_versions WHERE project_id = $1 ${b.version ? 'AND version = $2' : ''} ORDER BY version DESC LIMIT 1`,

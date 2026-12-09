@@ -35,6 +35,8 @@ export async function buildJob(tx: Tx, runId: string): Promise<Job> {
   // an environment switched to a self-hosted pool after the run was queued must not skip the checks.
   const managed = !r.run_pool || !r.env_pool;
   const vars = readVars(r.org_id, r.variables_sealed);
+  if (managed && ['apply', 'destroy'].includes(r.kind) && !managedApplyAllowed())
+    throw new HttpError(409, 'managed_apply_disabled', 'Applies on Bunyaad\'s runners are turned off on this server until cloud identities are verified. Use a self-hosted runner.');
   if (managed) {
     if (['oci', 'do'].includes(r.cloud)) throw new HttpError(409, 'unsupported_managed', 'Oracle Cloud and DigitalOcean projects need a self-hosted runner');
     const bad = credentialProblems(r.files ?? {}, vars);
@@ -159,13 +161,21 @@ export async function loadJob(orgId: string, runId: string): Promise<Job> {
       return job;
     });
   } catch (e) {
-    if (e instanceof HttpError && ['plan_invalid', 'identity_unsafe', 'static_credentials', 'unsupported_managed'].includes(e.code)) await failPlan(orgId, runId, e.message);
+    if (e instanceof HttpError && ['plan_invalid', 'identity_unsafe', 'static_credentials', 'unsupported_managed', 'managed_apply_disabled'].includes(e.code)) await failPlan(orgId, runId, e.message);
     throw e;
   }
 }
 
 /** Pick the cloud identity a phase may use. Never falls back to the write identity for plan.
  *  Returns the auth for that phase only (the other phase's role is not even in the job). */
+/** Managed apply/destroy (Bunyaad's runners changing a customer's cloud) stays off in production until the
+ *  cloud identities and the runner have been verified in real accounts (docs/LAUNCH.md S2, S3). Operators turn
+ *  it on deliberately with MANAGED_APPLY=enabled-after-verification. Plans, drift checks and self-hosted runners
+ *  are not affected. */
+export function managedApplyAllowed(env = process.env): boolean {
+  return env.NODE_ENV !== 'production' || env.MANAGED_APPLY === 'enabled-after-verification';
+}
+
 export function identityFor(a: Record<string, string>, phase: 'plan' | 'apply'): { auth: Record<string, string> } | { error: string } {
   const write = Boolean(a.aws_role_arn || a.azure_client_id || a.gcp_service_account);
   const read = Boolean(a.aws_plan_role_arn || a.azure_plan_client_id || a.gcp_plan_service_account);

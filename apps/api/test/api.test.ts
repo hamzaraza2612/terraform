@@ -1205,7 +1205,8 @@ test('credential guard: adversarial inputs for every provider authentication pat
   fs.mkdirSync(`${ws}/.terraform/modules/m`, { recursive: true });
   fs.mkdirSync(`${ws}/.terraform/providers/registry`, { recursive: true });
   fs.writeFileSync(`${ws}/.terraform/providers/registry/blob.tf`, 'provider "aws" { access_key = "ignored: provider binaries are not configuration" }');
-  assert.deepEqual(scanWorkspace(ws), [], 'clean workspace');
+  assert.deepEqual(scanWorkspace(ws, undefined, { 'main.tf': 'provider "aws" {\n  region = "x"\n}\n' }), [], 'clean workspace');
+  assert.match(scanWorkspace(ws, undefined, { 'main.tf': 'provider "aws" {\n  profile = "x"\n}\n' }).join(), /sets "profile"/, 'project files are checked again');
   fs.writeFileSync(`${ws}/.terraform/modules/m/main.tf`, 'provider "aws" {\n  assume_role {\n    role_arn = "arn:aws:iam::1:role/admin"\n  }\n}\n');
   assert.match(scanWorkspace(ws).join(), /\.terraform\/modules\/m\/main\.tf: provider "aws" sets "assume_role"/);
   fs.rmSync(`${ws}/.terraform/modules/m/main.tf`);
@@ -1249,5 +1250,38 @@ test('credential guard call sites: saved, requested, claimed; a pool switch cann
   const job = (await app.inject({ method: 'GET', url: '/api/runner/job', headers: { authorization: `Bearer ${await runnerToken(rid2, 5)}` } })).json().job;
   assert.equal(job.managed, false);
   void stg;
+  await ownerPool.query(`UPDATE runs SET status = 'canceled' WHERE status IN ('queued','running')`);
+});
+
+test('production: managed apply/destroy stays off until verified; plans and self-hosted runners still work', async () => {
+  const { managedApplyAllowed } = await import('../src/runs.js');
+  assert.equal(managedApplyAllowed({ NODE_ENV: 'production' }), false);
+  assert.equal(managedApplyAllowed({ NODE_ENV: 'production', MANAGED_APPLY: 'yes' }), false, 'only the exact opt-in');
+  assert.equal(managedApplyAllowed({ NODE_ENV: 'production', MANAGED_APPLY: 'enabled-after-verification' }), true);
+  assert.equal(managedApplyAllowed({ NODE_ENV: 'development' }), true);
+  const P = await teamProject('gate@example.com', 'gate');
+  await ownerPool.query(`UPDATE runs SET status = 'canceled' WHERE status = 'queued'`);
+  const prev = process.env.NODE_ENV;
+  process.env.NODE_ENV = 'production';
+  try {
+    for (const kind of ['apply', 'destroy']) {
+      const r = await P.u.c.post(`${P.base}/runs`, { environment: 'dev', kind });
+      assert.equal(r.status, 403, kind); assert.equal(r.body.error, 'managed_apply_disabled');
+    }
+    const plan = await P.u.c.post(`${P.base}/runs`, { environment: 'dev', kind: 'plan' });
+    assert.equal(plan.status, 200, 'plans still run');
+  } finally { process.env.NODE_ENV = prev; }
+  // an apply queued before the switch is refused when a runner claims it
+  const rid = await P.run('dev', 'apply');
+  await ownerPool.query(`UPDATE runs SET status = 'canceled' WHERE status = 'queued' AND id <> $1`, [rid]);
+  await ownerPool.query(`SELECT * FROM claim_run('gate', NULL)`);
+  const { runnerToken } = await import('../src/keys.js');
+  process.env.NODE_ENV = 'production';
+  try {
+    const jr = await app.inject({ method: 'GET', url: '/api/runner/job', headers: { authorization: `Bearer ${await runnerToken(rid, 5)}` } });
+    assert.notEqual(jr.statusCode, 200);
+  } finally { process.env.NODE_ENV = prev; }
+  const run = (await P.get(rid)).run;
+  assert.equal(run.status, 'failed'); assert.match(run.summary.error, /turned off/);
   await ownerPool.query(`UPDATE runs SET status = 'canceled' WHERE status IN ('queued','running')`);
 });

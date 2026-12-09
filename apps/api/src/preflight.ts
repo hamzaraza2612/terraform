@@ -35,6 +35,8 @@ export function checkSettings(): Finding[] {
     'Use RUNNER_MODE=pool with the compose "runner" service, or ecs on AWS. local would run customer OpenTofu next to the database password and MASTER_KEY');
   add(env.RUNNER_NETWORK_POLICY !== 'off-unsafe-dev-only', 'Job network policy is enforced (RUNNER_NETWORK_POLICY is not off)',
     'Remove RUNNER_NETWORK_POLICY=off-unsafe-dev-only: it lets customer jobs reach each other, the host and cloud metadata');
+  add(env.MANAGED_APPLY !== 'enabled-after-verification', 'Managed apply/destroy is off (MANAGED_APPLY not set)',
+    'MANAGED_APPLY=enabled-after-verification lets Bunyaad\'s runners change customer clouds. Keep it only if docs/LAUNCH.md S2 and S3 were verified in real accounts', 'WARN');
   if (rm === 'pool') add((env.RUNNER_POOL_SECRET ?? '').length >= 24, 'RUNNER_POOL_SECRET is set (24+ characters)', 'Run scripts/setup-env.sh again; it adds the secret without touching other settings');
 
   const ep = env.EMAIL_PROVIDER ?? 'log';

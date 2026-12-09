@@ -52,26 +52,31 @@ export function readCustomerFile(path: string, max: number, ownerUid?: number): 
 }
 
 /** After `tofu init`, a managed run's workspace also holds downloaded modules (.terraform/modules), which may
- *  configure providers. Check every configuration file there before plan. Fail closed: symbolic links, too many
- *  files, files too large or unreadable are problems too. Customer processes are gone when this runs. */
-export function scanWorkspace(dir: string, ownerUid?: number): string[] {
-  const files: Record<string, string> = {}, problems: string[] = [];
+ *  configure providers. Check them, and the project's own files, before plan. The agent may not list the
+ *  workspace itself (it is the customer's, mode 0711, and the agent has no DAC override), so it walks only
+ *  .terraform/modules, which init creates. Fail closed: symbolic links, unreadable entries, too many files or
+ *  bytes are problems too. Customer processes are gone when this runs (no customer code runs during init). */
+export function scanWorkspace(dir: string, ownerUid?: number, projectFiles: Record<string, string> = {}): string[] {
+  const files: Record<string, string> = { ...projectFiles }, problems: string[] = [];
   let count = 0, bytes = 0;
   const walk = (rel: string) => {
-    const abs = join(dir, rel);
-    for (const name of readdirSync(abs)) {
-      const r = rel ? `${rel}/${name}` : name;
-      if (r === '.bunyaad' || r === '.terraform/providers' || r === 'bunyaad.plan' || r === '.terraform/plugins') continue;
+    for (const name of readdirSync(join(dir, rel))) {
+      const r = `${rel}/${name}`;
       const st = lstatSync(join(dir, r));
       if (st.isSymbolicLink()) { problems.push(`${r}: symbolic links are not allowed in managed runs`); continue; }
       if (st.isDirectory()) { walk(r); continue; }
       if (!/\.(tf|tf\.json|tfvars|tfvars\.json)$/.test(name)) continue;
-      if (++count > 5000 || (bytes += st.size) > 50 * 1024 * 1024) { problems.push('too many or too large configuration files to check'); return; }
+      if (++count > 5000 || (bytes += st.size) > 50 * 1024 * 1024) { problems.push('too many or too large module files to check'); return; }
       try { files[r] = readCustomerFile(join(dir, r), 5 * 1024 * 1024, ownerUid).toString('utf8'); }
       catch (e) { problems.push(`${r}: could not be checked (${(e as Error).message.replace('plan file', 'file')})`); }
     }
   };
-  try { walk(''); } catch (e) { problems.push(`workspace could not be checked (${(e as Error).message})`); }
+  try {
+    const mods = join(dir, '.terraform/modules');
+    const st = (() => { try { return lstatSync(mods); } catch { return null; } })();
+    if (st?.isSymbolicLink()) problems.push('.terraform/modules: symbolic links are not allowed in managed runs');
+    else if (st?.isDirectory()) walk('.terraform/modules');
+  } catch (e) { problems.push(`downloaded modules could not be checked (${(e as Error).message})`); }
   return [...problems, ...credentialProblems(files)];
 }
 
@@ -216,7 +221,7 @@ export async function execute(job: Job, o: ExecOptions, log: (line: string) => v
     let code = await tofu(['init', '-input=false']);
     if (code !== 0) return { ok: false, exitCode: code, summary: { ...summary, error: 'init failed' } };
     if (job.managed) {
-      const bad = o.tainted ? ['the run was stopped'] : scanWorkspace(dir, o.runAs?.uid);
+      const bad = o.tainted ? ['the run was stopped'] : scanWorkspace(dir, o.runAs?.uid, job.files ?? {});
       if (bad.length) {
         for (const b of bad.slice(0, 20)) log(`Refused: ${b}`);
         log('Managed runs use only Bunyaad\'s short-lived cloud identity: modules and files may not configure other credentials.');
