@@ -170,6 +170,7 @@ try:
 
         # ---- account menu: team and billing
         pg.click("details.acct summary"); pg.click(".acct [data-page=team]"); pg.wait_for_selector("#inv")
+        pg.wait_for_load_state("networkidle"); pg.wait_for_timeout(500)   # the page re-renders once members load
         pg.fill("#inv-email", "sara@example.com"); pg.click("#inv button")
         try: pg.wait_for_function("document.querySelector('main').innerText.includes('sara@example.com')", timeout=10000)
         except Exception: pass

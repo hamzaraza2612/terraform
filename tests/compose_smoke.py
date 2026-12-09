@@ -101,7 +101,11 @@ def main():
         from playwright.sync_api import sync_playwright
         with sync_playwright() as p:
             br = p.chromium.launch(); ctx = br.new_context(viewport={"width": 1440, "height": 900}, accept_downloads=True); pg = ctx.new_page()
-            pg.goto(BASE + "/"); pg.wait_for_selector("#authf")
+            for attempt in range(3):   # first load right after start can be slow (fonts, cold caches)
+                pg.goto(BASE + "/", wait_until="networkidle")
+                try: pg.wait_for_selector("#authf", timeout=30000); break
+                except Exception:
+                    if attempt == 2: raise
             pg.click("[data-cl=auth-mode]"); pg.fill("#a-email", email); pg.fill("#a-name", "Owner"); pg.fill("#a-pw", pw); pg.click("#a-go")
             pg.wait_for_selector(".hero, .pgrid", timeout=20000)
             ok("sign-up in the browser", "Create your first project" in pg.inner_text("main") or pg.locator(".pgrid").count() > 0)
