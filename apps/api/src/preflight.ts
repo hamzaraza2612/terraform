@@ -16,7 +16,7 @@ export function checkSettings(): Finding[] {
   const out: Finding[] = [];
   const add = (ok: boolean, what: string, fix: string, level: Level = 'FAIL') => out.push(ok ? { level: 'PASS', what } : { level, what, fix });
   const prod = env.NODE_ENV === 'production';
-  add(prod, 'NODE_ENV is production', 'Set NODE_ENV=production on the live servers', 'WARN');
+  add(prod, 'NODE_ENV is production', 'Set NODE_ENV=production on the live servers');
 
   const url = env.PUBLIC_URL ?? '';
   add(/^https:\/\/[^/]+/.test(url) && !/localhost|127\.0\.0\.1/.test(url), 'PUBLIC_URL is a public https address', 'Set PUBLIC_URL=https://your-domain (used in emails, OIDC and Paddle links)');
@@ -61,6 +61,39 @@ export function checkSettings(): Finding[] {
 }
 
 /** Checks that talk to the database. */
+type Query = (sql: string) => Promise<{ rows: any[] }>;
+
+/** Migrations and tenant isolation. Every check fails closed: a query that errors is a FAIL, never a skip. */
+export async function databaseFindings(q: Query, migrationFiles: string[]): Promise<Finding[]> {
+  const out: Finding[] = [];
+  try {
+    const have = new Set((await q('SELECT name FROM schema_migrations')).rows.map(r => r.name));
+    const missing = migrationFiles.filter(f => !have.has(f));
+    if (!migrationFiles.length) out.push({ level: 'FAIL', what: 'All database migrations applied', fix: 'No migration files found next to the server' });
+    else out.push(missing.length ? { level: 'FAIL', what: 'All database migrations applied', fix: `Not applied: ${missing.join(', ')}. Start the server once (it applies them), then run preflight again.` }
+      : { level: 'PASS', what: 'All database migrations applied' });
+  } catch (e) {
+    out.push({ level: 'FAIL', what: 'All database migrations applied', fix: `Could not read schema_migrations: ${(e as Error).message}` });
+  }
+  try {
+    // tenant tables: every table with an org_id column, plus orgs itself
+    const r = await q(`SELECT c.relname AS t, c.relrowsecurity AS rls, c.relforcerowsecurity AS force
+      FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+      WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p')
+        AND (c.relname = 'orgs' OR EXISTS (SELECT 1 FROM pg_attribute a WHERE a.attrelid = c.oid AND a.attname = 'org_id' AND NOT a.attisdropped AND a.attnum > 0))
+      ORDER BY 1`);
+    const off = r.rows.filter(x => !x.rls).map(x => x.t), unforced = r.rows.filter(x => !x.force).map(x => x.t);
+    if (r.rows.length < 2 || !r.rows.some(x => x.t === 'orgs')) out.push({ level: 'FAIL', what: 'Row-level security on every tenant table', fix: `Found ${r.rows.length} tenant table(s): the schema is missing or incomplete` });
+    else if (off.length) out.push({ level: 'FAIL', what: 'Row-level security on every tenant table', fix: `RLS off: ${off.join(', ')}` });
+    else out.push({ level: 'PASS', what: 'Row-level security on every tenant table' });
+    if (r.rows.length >= 2) out.push(unforced.length ? { level: 'FAIL', what: 'FORCE row-level security on every tenant table', fix: `Not forced (the table owner bypasses tenant rules): ${unforced.join(', ')}` }
+      : { level: 'PASS', what: 'FORCE row-level security on every tenant table' });
+  } catch (e) {
+    out.push({ level: 'FAIL', what: 'Row-level security on every tenant table', fix: `Could not verify: ${(e as Error).message}` });
+  }
+  return out;
+}
+
 async function checkDatabase(): Promise<Finding[]> {
   const out: Finding[] = [];
   const url = env.DATABASE_URL ?? (env.DB_HOST ? `postgres://${encodeURIComponent(env.DB_USER ?? '')}:${encodeURIComponent(env.DB_PASSWORD ?? '')}@${env.DB_HOST}:${env.DB_PORT ?? 5432}/${env.DB_NAME ?? 'bunyaad'}` : undefined);
@@ -71,14 +104,8 @@ async function checkDatabase(): Promise<Finding[]> {
     await c.connect();
     out.push({ level: 'PASS', what: 'Database reachable' });
     const dir = fileURLToPath(new URL('../migrations/', import.meta.url));
-    const want = existsSync(dir) ? readdirSync(dir).filter(f => f.endsWith('.sql')) : [];
-    const have = new Set((await c.query('SELECT name FROM schema_migrations').catch(() => ({ rows: [] as any[] }))).rows.map(r => r.name));
-    const missing = want.filter(f => !have.has(f));
-    out.push(missing.length ? { level: 'WARN', what: 'Database migrations', fix: `Not applied yet: ${missing.join(', ')} (the server applies them at start)` } : { level: 'PASS', what: 'All database migrations applied' });
-    const r = await c.query(`SELECT count(*)::int AS n FROM pg_tables t JOIN pg_class k ON k.relname = t.tablename
-      WHERE t.schemaname = 'public' AND t.tablename <> 'schema_migrations' AND NOT k.relrowsecurity
-      AND EXISTS (SELECT 1 FROM information_schema.columns c WHERE c.table_name = t.tablename AND c.column_name = 'org_id')`).catch(() => null);
-    if (r) out.push(r.rows[0].n ? { level: 'FAIL', what: 'Row-level security on every tenant table', fix: `${r.rows[0].n} table(s) with org_id have RLS off` } : { level: 'PASS', what: 'Row-level security on every tenant table' });
+    const want = existsSync(dir) ? readdirSync(dir).filter(f => f.endsWith('.sql')).sort() : [];
+    out.push(...await databaseFindings(sql => c.query(sql), want));
   } catch (e) {
     out.push({ level: 'FAIL', what: 'Database reachable', fix: (e as Error).message });
   } finally { await c.end().catch(() => {}); }
@@ -93,7 +120,10 @@ export function report(findings: Finding[], log: (s: string) => void = console.l
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
+  // --no-db checks settings only: never a go-live result. Exit 1 if a setting fails, 2 if settings pass.
   const skipDb = process.argv.includes('--no-db');
   const all = [...checkSettings(), ...(skipDb ? [] : await checkDatabase())];
-  process.exit(report(all) ? 1 : 0);
+  const fails = report(all);
+  if (skipDb && !fails) console.log('Database not checked (--no-db): run without --no-db before go-live.');
+  process.exit(fails ? 1 : skipDb ? 2 : 0);
 }
