@@ -45,3 +45,9 @@ variable "alert_email" {
   description = "Where alarms are sent"
   type        = string
 }
+
+variable "run_timeout_min" {
+  description = "Hard limit for one plan or apply run, in minutes (runner task and reaper)"
+  type        = number
+  default     = 60
+}

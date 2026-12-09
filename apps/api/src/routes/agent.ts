@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { one, withOrg } from '../db.js';
 import { hashToken } from '../crypto.js';
 import { HttpError } from '../auth.js';
-import { appendLogs, buildJob, finishRun } from '../runs.js';
+import { appendLogs, finishRun, loadJob, MAX_PLAN_BYTES, storePlan } from '../runs.js';
 
 // Self-hosted runners call out to Bunyaad (outbound HTTPS only) to fetch work for their pool.
 async function agent(req: FastifyRequest) {
@@ -28,8 +28,16 @@ export default async function routes(app: FastifyInstance) {
     const { name } = z.object({ name: Name }).parse(req.body);
     const c = await one('SELECT * FROM claim_run($1, $2)', [`agent:${name}`, a.pool_id]);
     if (!c?.run_id) return reply.status(204).send();
-    const job = await withOrg(a.org_id, tx => buildJob(tx, c.run_id));
+    const job = await loadJob(a.org_id, c.run_id);
     return { job };
+  });
+
+  app.post('/api/agent/runs/:runId/plan', { bodyLimit: Math.ceil(MAX_PLAN_BYTES * 1.4) }, async (req) => {
+    const a = await agent(req);
+    const runId = z.string().uuid().parse((req.params as any).runId);
+    const b = z.object({ name: Name, plan: z.string().max(Math.ceil(MAX_PLAN_BYTES * 1.37)) }).parse(req.body);
+    await ownRun(a, runId, `agent:${b.name}`);
+    return storePlan(a.org_id, runId, Buffer.from(b.plan, 'base64'));
   });
 
   app.post('/api/agent/runs/:runId/logs', async (req) => {

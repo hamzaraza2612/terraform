@@ -62,8 +62,16 @@ export const config = {
     },
   },
   runner: {
-    // 'docker' runs each job in a fresh container; 'local' runs tofu on the host (dev, self-hosted agent).
+    // How the worker executes customer code:
+    //   'pool'   the worker never runs customer code; separate runner containers (no DB access, no secrets)
+    //            claim runs through POST /api/runner/claim with RUNNER_POOL_SECRET (docker compose default)
+    //   'ecs'    one Fargate task per run (AWS deployment)
+    //   'docker' one throwaway container per run (needs a Docker daemon)
+    //   'local'  tofu runs inside the worker itself: tests and development only. The worker holds the
+    //            database password and MASTER_KEY, so production refuses it unless RUNNER_ALLOW_LOCAL=true.
     mode: env.RUNNER_MODE ?? 'docker',
+    poolSecret: env.RUNNER_POOL_SECRET ?? '',
+    allowLocal: !isProd || env.RUNNER_ALLOW_LOCAL === 'true',
     image: env.RUNNER_IMAGE ?? 'ghcr.io/opentofu/opentofu:1.10',
     tofuBin: env.TOFU_BIN ?? 'tofu',
     workRoot: env.RUNNER_WORKDIR ?? '/tmp/bunyaad-runs',

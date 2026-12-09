@@ -34,8 +34,8 @@ export async function build(opts: { logger?: boolean } = {}): Promise<FastifyIns
         'default-src': ["'self'"],
         // the studio is one self-contained page with inline script/style; Paddle checkout loads from its CDN
         'script-src': ["'self'", "'unsafe-inline'", 'https://cdn.paddle.com'],
-        'style-src': ["'self'", "'unsafe-inline'", 'https://fonts.googleapis.com'],
-        'font-src': ["'self'", 'https://fonts.gstatic.com'],
+        'style-src': ["'self'", "'unsafe-inline'"],
+        'font-src': ["'self'"],
         'img-src': ["'self'", 'data:', 'blob:'],
         'connect-src': ["'self'"],
         'frame-src': ['https://*.paddle.com'],
@@ -89,6 +89,12 @@ export async function build(opts: { logger?: boolean } = {}): Promise<FastifyIns
   if (existsSync(config.webDir + 'index.html')) {
     await app.register(fstatic, { root: config.webDir, serve: false });
     app.get('/', (req, reply) => reply.header('cache-control', 'no-cache').sendFile('index.html'));
+    // Self-hosted fonts (no third-party font CDN: nothing about visitors leaves our origin).
+    app.get('/fonts/:file', (req, reply) => {
+      const file = (req.params as any).file as string;
+      if (!/^inter-(Regular|Medium|SemiBold|Bold)\.woff$/.test(file) || !existsSync(`${config.webDir}fonts/${file}`)) return reply.status(404).send('Not found');
+      return reply.type('font/woff').sendFile(`fonts/${file}`, { maxAge: 31536000000, immutable: true });
+    });
     // Terms, privacy and refund pages (Paddle checks these before approving the domain).
     app.get('/legal/:page', (req, reply) => {
       const page = (req.params as any).page as string;

@@ -25,6 +25,7 @@ COPY apps/api/package.json ./
 COPY apps/api/migrations ./migrations
 COPY --from=web /app/index.html /app/web/index.html
 COPY legal /app/web/legal
+COPY fonts /app/web/fonts
 # CA bundle for TLS to Amazon RDS (used when DB_SSL_CA points at it)
 ADD --chmod=644 https://truststore.pki.rds.amazonaws.com/global/global-bundle.pem /app/rds-ca.pem
 USER node
@@ -40,10 +41,21 @@ RUN apk add --no-cache python3 git ca-certificates openssh-client \
  && wget -qO /tmp/tofu.zip "https://github.com/opentofu/opentofu/releases/download/v${TOFU_VERSION}/tofu_${TOFU_VERSION}_linux_${TARGETARCH}.zip" \
  && unzip -o /tmp/tofu.zip tofu -d /usr/local/bin && rm /tmp/tofu.zip && tofu version
 COPY pricing /app/pricing
-ENV PRICING_SCRIPT=/app/pricing/sync.py RUNNER_MODE=local RUNNER_WORKDIR=/tmp/runs
+ENV PRICING_SCRIPT=/app/pricing/sync.py RUNNER_MODE=pool RUNNER_WORKDIR=/tmp/runs
 USER node
 HEALTHCHECK NONE
 CMD ["node", "dist/worker.js"]
 
+# One run per container: ECS task, or a job container started by the orchestrator (docker compose).
+# The agent starts as root (the platform drops every capability except CHOWN, SETUID, SETGID, KILL),
+# keeps the run token to itself and runs OpenTofu, providers and provisioners as uid 1000 ("node").
 FROM worker AS runner
+USER root
+ENV JOB_CONTAINER=1
 CMD ["node", "dist/runner-task.js"]
+
+# Trusted orchestrator (docker compose): needs the Docker CLI and socket; runs no customer code.
+FROM app AS orchestrator
+USER root
+RUN apk add --no-cache docker-cli
+CMD ["node", "dist/runner-orchestrator.js"]

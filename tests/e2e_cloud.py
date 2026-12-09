@@ -11,7 +11,10 @@ API = ROOT / "apps" / "api"
 DB = os.environ.get("E2E_DB", "postgres://postgres@localhost/bunyaad_e2e?host=/tmp/pg&port=5433")
 PORT = 18181
 BASE = f"http://127.0.0.1:{PORT}"
-env = {**os.environ, "DATABASE_URL": DB, "APP_DATABASE_URL": DB.replace("postgres@", "bunyaad_app:bunyaad_app@"),
+from urllib.parse import urlsplit, urlunsplit
+_u = urlsplit(DB)
+APP_DB = urlunsplit(_u._replace(netloc="bunyaad_app:bunyaad_app@" + _u.netloc.split("@", 1)[-1]))
+env = {**os.environ, "DATABASE_URL": DB, "APP_DATABASE_URL": APP_DB,
        "PUBLIC_URL": BASE, "PORT": str(PORT), "RUNNER_MODE": "local", "AUTH_RATE_LIMIT": "1000",
        "RUNNER_WORKDIR": "/tmp/bunyaad-e2e-runs", "WEB_DIR": str(ROOT) + "/", "PRICING_ENABLED": "false"}
 admin = DB.replace("/bunyaad_e2e", "/postgres")
@@ -44,8 +47,9 @@ try:
     with sync_playwright() as p:
         b = p.chromium.launch()
         ctx = b.new_context(viewport={"width": 1440, "height": 900}, bypass_csp=True, accept_downloads=True)
-        pg = ctx.new_page(); errs = []
+        pg = ctx.new_page(); errs = []; requests = []
         pg.on("pageerror", lambda e: errs.append(str(e)))
+        pg.on("request", lambda r: requests.append(r.url))
 
         # ---- sign in screen
         pg.goto(BASE + "/"); pg.wait_for_selector("#auth:not([hidden])", timeout=10000)
@@ -73,6 +77,10 @@ try:
         ok("help popup shows on the first visit", pg.is_visible("#helppop"))
         pg.click("#helppop .btn.pri"); ok("help popup closes", not pg.is_visible("#helppop"))
         ok("no side panel when nothing is selected", not pg.is_visible("#insp"))
+        eb = pg.evaluate("(()=>{const e=document.querySelector('#design .stage>.emptyb>div');if(!e)return null;const r=e.getBoundingClientRect();return {w:r.width,txt:e.textContent}})()")
+        ok("empty board explains how to start, readable and not clipped", bool(eb) and eb["w"] >= 300 and "Blueprints" in eb["txt"], eb)
+        ok("a new project opens on the dev environment, not prod", pg.evaluate("BNY.S.env") == "dev")
+        ok("an empty board shows no health score", "nothing to check yet" in pg.inner_text("#stats"))
 
         # ---- design, save
         pg.evaluate("()=>{for(const t of ['azurerm_virtual_network','azurerm_subnet','azurerm_linux_virtual_machine','azurerm_storage_account']) BNY.addNode(t); BNY.placeNew(); BNY.render()}")
@@ -87,7 +95,7 @@ try:
         # ---- overview dashboard
         tab(pg, "overview"); pg.wait_for_timeout(500)
         t = pg.inner_text("main")
-        ok("dashboard shows health, findings, cost and resources", all(x in t for x in ["Health", "Open findings", "Monthly cost", "Resources"]), t[:300])
+        ok("dashboard shows health, findings, cost and resources", all(x in t for x in ["Health", "Open findings", "Estimated monthly cost", "Resources"]), t[:300])
         ok("dashboard draws the architecture preview", pg.locator("svg.mm rect").count() >= 8)
         ok("dashboard lists environments and versions", "Environments" in t and "v1" in t)
         ok("no sample billing in the cloud app", "sample" not in t.lower())
@@ -122,6 +130,15 @@ try:
         ok("server project now on AWS and saved as version 2", info["project"]["cloud"] == "aws" and info["latest"]["version"] == 2, (info["project"]["cloud"], info["latest"]["version"]))
         ok("conversion leaves no high issues", pg.evaluate("BNY.policies().filter(p=>p.sev==='high').length") == 0, pg.evaluate("BNY.policies().filter(p=>p.sev==='high').map(p=>p.text)"))
 
+        # ---- first-run quality: readable diagram, consistent numbers
+        tab(pg, "design"); pg.wait_for_timeout(500)
+        ok("diagram opens at a readable zoom (70% or more)", pg.evaluate("BNY.S.z") >= 0.7, pg.evaluate("BNY.S.z"))
+        ok("code drawer is closed by default", pg.evaluate("document.getElementById('drawer').classList.contains('min')"))
+        tab(pg, "overview"); pg.wait_for_timeout(500)
+        bars = pg.evaluate("[...document.querySelectorAll('.cb b')].reduce((s,b)=>s+parseFloat(b.textContent.replace(/[^0-9.]/g,'')),0)")
+        tot = pg.evaluate("BNY.total ? BNY.total(BNY.S.env) : null")
+        ok("cost by service adds up to the monthly total", tot is None or abs(bars - tot) < 1.0, (bars, tot))
+        ok("a high finding keeps health in the red band", pg.evaluate("!BNY.policies().some(p=>p.sev==='high') || BNY.score() <= 64"))
         # ---- changes tab (cloud version)
         tab(pg, "changes")
         ok("changes tab shows unsaved board changes only", "since version 2" in pg.inner_text("main") and "Create change request" not in pg.inner_text("main"))
@@ -153,13 +170,16 @@ try:
 
         # ---- account menu: team and billing
         pg.click("details.acct summary"); pg.click(".acct [data-page=team]"); pg.wait_for_selector("#inv")
-        pg.fill("#inv-email", "sara@example.com"); pg.click("#inv button"); pg.wait_for_timeout(800)
+        pg.wait_for_load_state("networkidle"); pg.wait_for_timeout(500)   # the page re-renders once members load
+        pg.fill("#inv-email", "sara@example.com"); pg.click("#inv button")
+        try: pg.wait_for_function("document.querySelector('main').innerText.includes('sara@example.com')", timeout=10000)
+        except Exception: pass
         ok("invite appears as pending", "sara@example.com" in pg.inner_text("main"))
         pg.fill("#tok-name", "github-actions"); pg.click("#tok button"); pg.wait_for_timeout(800)
         ok("API token shown once", "bny_" in pg.inner_text("main"))
         pg.click("#nav [data-page=billing]"); pg.wait_for_selector(".cl-plan", timeout=10000)
         t = pg.inner_text("main")
-        ok("plans and competitor prices shown", "$15" in t and "$39" in t and "Brainboard" in t)
+        ok("plans shown, with no unsubstantiated competitor price comparison", "$15" in t and "$39" in t and "Brainboard" not in t and "How the price compares" not in t)
 
         # ---- organizations
         pg.on("dialog", lambda d: d.accept("Second org"))
@@ -176,6 +196,26 @@ try:
         mob.click(".pcard >> nth=0"); mob.wait_for_timeout(1500)
         ok("phone: project tabs visible", mob.is_visible(".ptabs"))
         ok("phone: overview has no sideways scroll", no_hscroll(mob))
+
+        # ---- no invented data anywhere in the SaaS, and nothing loaded from third-party hosts
+        BANNED = ["Sara Khan", "Ali Raza", "Hina Malik", "acme", "sample", "simulated", "(demo)", "cc-1042", "platform-team", "vol-legacy"]
+        pid = pg.evaluate("(location.hash.match(/#\\/p\\/([^/]+)/)||[])[1]")
+        seen = {}
+        for page in ["overview", "design", "code", "security", "cost", "changes", "deploy", "drift", "activity", "settings"]:
+            pg.goto(f"{BASE}/#/p/{pid}/{page}"); pg.wait_for_timeout(700)
+            t = pg.inner_text("main")
+            hits = [w for w in BANNED if w.lower() in t.lower()]
+            if hits: seen[page] = hits
+        for page in ["projects", "catalog", "modules", "team", "billing"]:
+            pg.goto(f"{BASE}/#/{page}"); pg.wait_for_timeout(500)
+            hits = [w for w in BANNED if w.lower() in pg.inner_text("main").lower()]
+            if hits: seen[page] = hits
+        ok("no demo people, sample findings or placeholder tags on any page", not seen, seen)
+        ok("generated code has no invented owner or cost-center tags", "cc-1042" not in pg.evaluate("Object.values(BNY.files()).join('')") and "platform-team" not in pg.evaluate("Object.values(BNY.files()).join('')"))
+        ok("no request leaves our own origin (fonts are self-hosted)", not [u for u in requests if not u.startswith(BASE) and not u.startswith("data:") and not u.startswith("blob:")], [u for u in requests if not u.startswith(BASE)][:5])
+        fr = pg.request.get(f"{BASE}/fonts/inter-Regular.woff")
+        ok("self-hosted font is served with a long cache", fr.status == 200 and "immutable" in fr.headers.get("cache-control", ""), (fr.status, fr.headers.get("cache-control")))
+        ok("font route refuses other files", pg.request.get(f"{BASE}/fonts/..%2Fpackage.json").status == 404)
 
         # ---- another tenant sees nothing
         pg2 = b.new_context(bypass_csp=True).new_page()

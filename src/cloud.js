@@ -31,11 +31,15 @@ async function cloudBoot() {
   await cloudStart(me);
 }
 
+// Project settings a new SaaS project starts with: no invented owner, cost center or budget.
+const PROJ_BLANK = { owner: '', cc: '', budget: 0, maxcost: 0, rightsize: true, block: true, approvals: 1, geo: 'any' };
+
 async function cloudStart(me) {
   CLOUD.on = true; CLOUD.me = me;
   hideAuth();
   // the cloud app shows only real data: drop the demo's sample history, scans and modules
   S.prs = []; S.activity = []; S.scan = null; S.modules = []; S.nodes = []; S.proj.name = '';
+  Object.assign(S.proj, PROJ_BLANK); for (const k in S.integ) S.integ[k] = false; S.env = 'dev';
   const q = new URLSearchParams(location.search);
   if (q.get('invite')) { const r = await act(() => api('POST', '/api/invites/accept', { token: q.get('invite') }), 'Invitation accepted'); if (r) { CLOUD.me = r; CLOUD.org = r.orgs.find(o => o.id === r.org_id); } }
   CLOUD.org = CLOUD.org || CLOUD.me.orgs.find(o => o.id === (q.get('org') || localStorage.getItem('bny_org'))) || CLOUD.me.orgs[0];
@@ -95,6 +99,7 @@ async function openProject(id, quiet, page) {
     const r = await api('GET', orgUrl(`/projects/${id}`));
     CLOUD.project = r.project; CLOUD.envs = r.environments; CLOUD.runs = []; CLOUD.run = null; CLOUD.vars = null; CLOUD.runsLoaded = false; CLOUD.prUrl = null; CLOUD.versions = null; CLOUD.audit = null;
     const g = r.latest?.graph;
+    Object.assign(S.proj, PROJ_BLANK); S.env = 'dev';
     if (g && g.nodes) { S.cloud = g.cloud || r.project.cloud; S.nodes = g.nodes; S.seq = Math.max(1, g.seq || 1); if (g.region) S.region[S.cloud] = g.region; if (g.proj) Object.assign(S.proj, g.proj); }
     else { S.cloud = r.project.cloud; S.nodes = []; S.region[S.cloud] = r.project.region; }
     S.proj.name = r.project.name; S.sel = null; S.hist = [];
@@ -108,7 +113,7 @@ async function openProject(id, quiet, page) {
 
 async function saveProject(message) {
   if (!CLOUD.project) return toast('Open or create a project first');
-  const graph = { nodes: S.nodes, cloud: S.cloud, seq: S.seq, region: S.region[S.cloud], proj: { owner: S.proj.owner, cc: S.proj.cc, budget: S.proj.budget } };
+  const graph = { nodes: S.nodes, cloud: S.cloud, seq: S.seq, region: S.region[S.cloud], proj: Object.fromEntries(Object.keys(PROJ_BLANK).map(k => [k, S.proj[k]])) };
   const r = await act(() => api('POST', projUrl('/versions'), { graph, files: files(), cost_month: Math.round(total('prod') * 100) / 100,
     message: message || '', base_version: CLOUD.version }));
   if (r) { CLOUD.version = r.version.version; CLOUD.saved = snapObj(); CLOUD.versions = null; toast(`Saved as version ${CLOUD.version}`); render(); }
@@ -159,9 +164,11 @@ CPAGES.deploy = function () {
   if (!CLOUD.vars) { CLOUD.vars = {}; Promise.all(CLOUD.envs.map(e => api('GET', projUrl(`/environments/${e.id}/variables`)).then(r => { CLOUD.vars[e.id] = r.variables; }).catch(() => { CLOUD.vars[e.id] = []; }))).then(() => S.page === 'deploy' && render()); }
   const g = CLOUD.git, conn = g?.connections || [];
   const hi = sevCount('high'), med = sevCount('med'), low = sevCount('low');
-  const authFields = { aws: [['aws_role_arn', 'AWS role ARN', 'arn:aws:iam::123456789012:role/bunyaad-deploy']],
-    azure: [['azure_client_id', 'Client ID', ''], ['azure_tenant_id', 'Tenant ID', ''], ['azure_subscription_id', 'Subscription ID', '']],
-    gcp: [['gcp_workload_provider', 'Workload identity provider', 'projects/123/locations/global/workloadIdentityPools/bunyaad/providers/bunyaad'], ['gcp_service_account', 'Service account', '']] }[P.cloud] || [];
+  // Two identities per environment: a read-only one for plans (customer code runs before approval) and a
+  // write one that is used only for an approved apply. Subjects end in :phase:plan / :phase:apply.
+  const authFields = { aws: [['aws_plan_role_arn', 'Plan role ARN (read-only)', 'arn:aws:iam::123456789012:role/bunyaad-plan'], ['aws_role_arn', 'Apply role ARN', 'arn:aws:iam::123456789012:role/bunyaad-apply']],
+    azure: [['azure_plan_client_id', 'Plan client ID (Reader)', ''], ['azure_client_id', 'Apply client ID', ''], ['azure_tenant_id', 'Tenant ID', ''], ['azure_subscription_id', 'Subscription ID', '']],
+    gcp: [['gcp_workload_provider', 'Workload identity provider', 'projects/123/locations/global/workloadIdentityPools/bunyaad/providers/bunyaad'], ['gcp_plan_service_account', 'Plan service account (Viewer)', ''], ['gcp_service_account', 'Apply service account', '']] }[P.cloud] || [];
   $('main').innerHTML = `<div class="page">${pageHead(`Deploy ${esc(P.name)}`, `Version ${CLOUD.version || '·'} saved${isDirty() ? ' · <b>unsaved changes on the board</b>' : ''}. Code goes to Git as a pull request; runs use OpenTofu with short-lived cloud tokens.`,
     `<button class="btn" data-cl="save">${isDirty() ? 'Save changes' : 'Saved'}</button>`)}
   <div class="grid g2" style="margin-bottom:14px">
@@ -186,6 +193,7 @@ CPAGES.deploy = function () {
     ${CLOUD.envs.map(e => `<div class="cl-env"><div class="rowx" style="border:0;padding:0 0 6px"><p><b>${esc(e.name)}</b><small>${e.requires_approval ? 'Apply needs an approval' : 'Apply runs straight away'}${e.drift_hours ? ` · drift check every ${e.drift_hours} h` : ''}${e.agent_pool_id ? ' · self-hosted runner' : ''}</small></p>
       <span><button class="btn sm" data-cl="run" data-env="${esc(e.name)}" data-kind="plan">Plan</button> <button class="btn sm pri" data-cl="run" data-env="${esc(e.name)}" data-kind="apply"${canApply ? '' : ' disabled title="Apply needs the Team plan"'}>Apply</button></span></div>
       <details data-det="${e.id}"${CLOUD.openDet?.has(e.id) ? ' open' : ''}><summary class="muted" style="cursor:pointer;font-size:13px">Cloud access and rules</summary><form class="cl-envf" data-env="${e.id}">
+       <p class="muted" style="font-size:12.5px;margin:0 0 8px">${e.agent_pool_id ? 'Self-hosted runner: your runner uses its own cloud credentials. Bunyaad does not limit what plans can do with them.' : 'Bunyaad runners: plans get only the read-only identity, applies the apply identity after approval. Stored cloud keys and provider credentials are refused.'}</p>
        ${authFields.map(([k, l, ph]) => `<div class="field"><label for="${e.id}-${k}">${l}</label><input class="inp" id="${e.id}-${k}" name="${k}" value="${esc(e.cloud_auth?.[k] || '')}" placeholder="${esc(ph)}"></div>`).join('') || '<p class="muted">This cloud uses credentials on a self-hosted runner.</p>'}
        <label class="cl-check"><input type="checkbox" name="requires_approval"${e.requires_approval ? ' checked' : ''}> Require approval for apply</label>
        <div class="field"><label for="${e.id}-drift">Drift check every (hours, empty = off)</label><input class="inp" id="${e.id}-drift" name="drift_hours" inputmode="numeric" value="${e.drift_hours || ''}"></div>
@@ -193,13 +201,13 @@ CPAGES.deploy = function () {
        <h4 style="margin:14px 0 6px;font-size:13px">Variables</h4>
        ${(CLOUD.vars[e.id] || []).map(v => `<div class="rowx" style="padding:6px 0"><p class="mono" style="font-size:12.5px">${esc(v.name)}<small>${v.sensitive ? 'secret, write-only' : esc(v.value)}</small></p><button type="button" class="btn sm ghost" data-cl="var-del" data-env="${e.id}" data-name="${esc(v.name)}">Delete</button></div>`).join('') || '<p class="muted" style="font-size:12.5px">Loading…</p>'}
        <div class="cl-inline"><input class="inp" name="v_name" placeholder="name, e.g. db_password" aria-label="Variable name"><input class="inp" name="v_value" placeholder="value" aria-label="Variable value"><label class="cl-check" style="margin:0"><input type="checkbox" name="v_secret" checked> secret</label><button type="button" class="btn sm" data-cl="var-add" data-env="${e.id}">Add</button></div>
-       <p class="muted" style="font-size:12px">Trust issuer <span class="mono">${esc(location.origin)}</span> with subject <span class="mono">org:${esc(CLOUD.org.slug)}:project:${esc(P.name)}:env:${esc(e.name)}:*</span>.</p></form></details></div>`).join('')}
+       <p class="muted" style="font-size:12px">Trust issuer <span class="mono">${esc(location.origin)}</span>: the plan identity with subject <span class="mono">org:${esc(CLOUD.org.slug)}:project:${esc(P.name)}:env:${esc(e.name)}:phase:plan</span>, the apply identity with <span class="mono">…:phase:apply</span> only. Without a plan identity, plans refuse to run.</p></form></details></div>`).join('')}
    </div></div></div>
   <div class="card"><div class="hd"><div><h2>Runs</h2><small>Plan shows what will change; apply makes the change. Logs stream live.</small></div><button class="btn sm ghost" data-cl="runs-refresh">Refresh</button></div>
    <div class="bd scrollx"><table class="tbl"><thead><tr><th>When</th><th>Kind</th><th>Environment</th><th>Version</th><th>Status</th><th>Result</th><th></th></tr></thead><tbody>
    ${CLOUD.runs.map(r => `<tr><td>${when(r.created_at)}</td><td>${esc(r.kind)}</td><td>${esc(r.environment)}</td><td>v${r.version}</td><td><span class="pill ${r.status === 'succeeded' ? 'g' : r.status === 'failed' ? 'h' : 'm'}">${esc(r.status.replace('_', ' '))}</span></td>
      <td>${r.summary ? (r.summary.error ? esc(r.summary.error) : r.kind === 'drift' ? (r.summary.drift ? 'Drift found' : 'No drift') : `+${r.summary.add} ~${r.summary.change} −${r.summary.destroy}`) : '·'}</td>
-     <td><button class="btn sm" data-cl="log" data-id="${r.id}">Logs</button>${r.status === 'needs_approval' ? ` <button class="btn sm pri" data-cl="approve" data-id="${r.id}">Approve</button>` : ''}${['queued', 'needs_approval'].includes(r.status) ? ` <button class="btn sm ghost" data-cl="cancel" data-id="${r.id}">Cancel</button>` : ''}</td></tr>`).join('') || '<tr><td colspan="7" class="muted">No runs yet. Save the design, then press Plan.</td></tr>'}
+     <td><button class="btn sm" data-cl="log" data-id="${r.id}">Logs</button>${r.status === 'needs_approval' ? ` <button class="btn sm pri" data-cl="review" data-id="${r.id}">Review plan</button>` : ''}${['queued', 'needs_approval'].includes(r.status) ? ` <button class="btn sm ghost" data-cl="cancel" data-id="${r.id}">Cancel</button>` : ''}</td></tr>`).join('') || '<tr><td colspan="7" class="muted">No runs yet. Save the design, then press Plan.</td></tr>'}
    </tbody></table>
    ${CLOUD.run ? `<h3 style="margin:16px 0 6px;font-size:14px">Run ${esc(CLOUD.run.kind)} on ${esc(CLOUD.run.environment)} · ${esc(CLOUD.run.status)}</h3><pre class="cl-log" id="runlog">${esc(CLOUD.logs.map(l => l.line).join('\n')) || 'Waiting for a runner…'}</pre>` : ''}
   </div></div></div>`;
@@ -263,8 +271,7 @@ CPAGES.billing = function () {
   <div class="grid g4" style="margin-bottom:14px">${P ? P.plans.map(p => `<div class="card kpi cl-plan${p.id === cur ? ' on' : ''}"><div class="l">${esc(p.name)}</div><div class="v">${price(p)}</div><div class="s">${p.usdPerUserMonth ? 'per user per month' : p.usdPerUserMonth === 0 ? 'forever' : 'annual contract'}</div>
     <ul class="cl-ul"><li>${p.maxUsers ? `Up to ${p.maxUsers} users` : 'Unlimited users'}</li><li>${p.maxProjects ? `${p.maxProjects} projects` : 'Unlimited projects'}</li><li>${p.runsPerMonth.toLocaleString()} runs a month${p.overageUsdPerRun ? `, then $${p.overageUsdPerRun} each` : ''}</li>${p.features.map(f => `<li>${feat[f]}</li>`).join('')}</ul>
     ${p.id === cur ? '<span class="pill g">Current plan</span>' : p.id === 'enterprise' ? '<a class="btn sm" href="mailto:sales@bunyaad.dev">Talk to us</a>' : p.id === 'free' ? '' : `<button class="btn sm pri" data-cl="buy" data-plan="${p.id}"${B?.can_manage ? '' : ' disabled'}>Choose ${esc(p.name)}</button>`}</div>`).join('') : ''}</div>
-  ${P ? `<div class="card"><div class="hd"><div><h2>How the price compares</h2><small>Published list prices of the closest alternatives, USD.</small></div></div><div class="bd scrollx"><table class="tbl"><thead><tr><th>Product</th><th>Their price</th><th>Unit</th></tr></thead><tbody>${P.competitors.map(c => `<tr><td>${esc(c.name)}</td><td>$${c.usd}</td><td>${esc(c.unit)}</td></tr>`).join('')}
-   <tr><td><b>Bunyaad Team</b></td><td><b>$15</b></td><td>per user per month, 250 runs included, then $0.45 per run</td></tr></tbody></table></div></div>` : ''}</div>`;
+  </div>`;
 };
 
 async function checkout(planId) {
@@ -319,7 +326,12 @@ document.addEventListener('click', async e => {
   else if (a === 'pr') { if (isDirty() && !(await saveProject())) return; const r = await act(() => api('POST', projUrl('/pull-requests'), { checks: { high: sevCount('high'), medium: sevCount('med'), low: sevCount('low') } }), 'Pull request opened'); if (r) { CLOUD.prUrl = r.url; render(); } }
   else if (a === 'run') { if (isDirty() && !(await saveProject())) return; const r = await act(() => api('POST', projUrl('/runs'), { environment: b.dataset.env, kind: b.dataset.kind }), b.dataset.kind === 'plan' ? 'Plan queued' : 'Apply requested'); if (r) { await loadRuns(); watchRun(r.run.id); } }
   else if (a === 'log') watchRun(id);
-  else if (a === 'approve') { if (await act(() => api('POST', orgUrl(`/runs/${id}/approve`)), 'Approved')) { await loadRuns(); watchRun(id); } }
+  else if (a === 'review') reviewPlan(id);
+  else if (a === 'approve') {
+    const f = $('rvf'), confirm = f?.querySelector('[name=confirm]')?.value;
+    if (await act(() => api('POST', orgUrl(`/runs/${id}/approve`), { plan_sha256: b.dataset.sha, ...(confirm !== undefined ? { confirm } : {}) }), 'Approved: this exact plan will be applied')) { closeDlg(); await loadRuns(); watchRun(id); }
+  }
+  else if (a === 'reject') { if (await act(() => api('POST', orgUrl(`/runs/${id}/reject`), {}), 'Plan rejected')) { closeDlg(); loadRuns(); } }
   else if (a === 'cancel') { if (await act(() => api('POST', orgUrl(`/runs/${id}/cancel`)), 'Canceled')) loadRuns(); }
   else if (a === 'runs-refresh') loadRuns();
   else if (a === 'var-add') {
@@ -344,3 +356,26 @@ document.addEventListener('change', async e => {
 document.addEventListener('toggle', e => { const d = e.target; if (d.dataset?.det) { CLOUD.openDet = CLOUD.openDet || new Set(); d.open ? CLOUD.openDet.add(d.dataset.det) : CLOUD.openDet.delete(d.dataset.det); } }, true);
 document.addEventListener('keydown', e => { if (CLOUD.on && CLOUD.project && (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') { e.preventDefault(); saveProject(); } });
 window.addEventListener('beforeunload', e => { if (CLOUD.on && isDirty()) { e.preventDefault(); e.returnValue = ''; } });
+
+// ---------- reviewed-plan approval: what the approver sees is read by the server from the exact plan file
+const ACT = { create: ['+', 'dn', 'create'], update: ['~', '', 'update in place'], replace: ['±', 'up', 'replace (destroy, then create)'], delete: ['−', 'up', 'destroy'], forget: ['·', '', 'forget'] };
+async function reviewPlan(id) {
+  const r = await act(() => api('GET', orgUrl(`/runs/${id}`)));
+  if (!r) return;
+  const run = r.run, P = run.plan_summary || { counts: {}, changes: [], warnings: [] }, c = P.counts || {};
+  const destructive = (c.delete || 0) + (c.replace || 0) > 0, prodConfirm = destructive && run.environment === 'prod';
+  const mine = run.requested_by_id === CLOUD.me?.user?.id;
+  const cost = P.cost && P.cost.after != null ? `${money(P.cost.after)}/mo${P.cost.before != null ? ` (${P.cost.after >= P.cost.before ? '+' : '−'}${money(Math.abs(P.cost.after - P.cost.before))} vs last apply)` : ''} · ${esc(P.cost.basis)}` : 'No reliable estimate';
+  openDlg(`Review plan · ${run.kind} to ${run.environment}`, `<div class="mb" id="rvf">
+    <p class="muted" style="margin-top:0">Version ${run.version} · requested by ${esc(run.requested_by || 'unknown')} · expires ${when(run.plan_expires_at)}<br>
+      Plan <span class="mono">${esc((run.plan_sha256 || '').slice(0, 16))}…</span> — read by Bunyaad from the plan file that will be applied, byte for byte.</p>
+    <div class="rv-counts">${['create', 'update', 'replace', 'delete'].map(k => `<div class="rv-count"><span>${ACT[k][2].split(' (')[0]}</span><b class="${c[k] ? ACT[k][1] : ''}">${c[k] || 0}</b></div>`).join('')}</div>
+    ${(P.warnings || []).length ? `<div class="banner warn" style="margin-bottom:10px"><b>Before you approve</b><ul style="margin:6px 0 0;padding-left:18px">${P.warnings.slice(0, 12).map(w => `<li>${esc(w.text)}</li>`).join('')}</ul></div>` : ''}
+    <p style="margin:6px 0"><b>Estimated monthly cost</b> (list prices, not your bill): ${cost}</p>
+    <div class="rv-list">${(P.changes || []).map(x => `<div class="rv-row"><b class="${ACT[x.action]?.[1] || ''}">${ACT[x.action]?.[0] || '?'}</b><span class="mono">${esc(x.address)}</span><small class="muted">${ACT[x.action]?.[2] || esc(x.action)}</small></div>`).join('')}
+      ${P.total_changes > (P.changes || []).length ? `<p class="muted" style="padding:8px">…and ${P.total_changes - P.changes.length} more</p>` : ''}</div>
+    ${prodConfirm ? `<div class="field" style="margin-top:12px"><label for="rv-confirm">This destroys or replaces production resources. Type the project name <b>${esc(CLOUD.project?.name || '')}</b> to confirm</label><input class="inp" id="rv-confirm" name="confirm" autocomplete="off"></div>` : ''}
+    ${mine ? '<p class="muted" style="font-size:12px">You requested this change. If your workspace has another admin, they must approve it.</p>' : ''}
+    <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:14px"><button class="btn" data-cl="reject" data-id="${run.id}">Reject</button>
+      <button class="btn pri" data-cl="approve" data-id="${run.id}" data-sha="${esc(run.plan_sha256 || '')}">Approve this plan</button></div></div>`);
+}

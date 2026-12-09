@@ -3,7 +3,7 @@ import { fileURLToPath } from 'node:url';
 import { config } from './config.js';
 import { one, q, withOrg } from './db.js';
 import { migrate } from './migrate.js';
-import { buildJob, finishRun, logSink } from './runs.js';
+import { finishRun, loadJob, logSink, storePlan } from './runs.js';
 import { execute, type ExecOptions } from './runner/execute.js';
 import { audit, count } from './audit.js';
 import { runnerToken } from './keys.js';
@@ -18,17 +18,27 @@ const NAME = `worker:${hostname()}:${process.pid}`;
 const opts: ExecOptions = { mode: config.runner.mode as any, image: config.runner.image, tofuBin: config.runner.tofuBin,
   workRoot: config.runner.workRoot, timeoutMin: config.runner.timeoutMin, network: process.env.RUNNER_NETWORK };
 
+/** Why this worker must not execute customer code itself, or null when it may. */
+export function localRunBlocked(mode = opts.mode as string, allowLocal = config.runner.allowLocal): string | null {
+  if (mode === 'pool') return 'pool mode: separate runner containers claim runs';
+  if (mode === 'local' && !allowLocal)
+    return 'RUNNER_MODE=local is refused in production: customer code would run next to the database password and MASTER_KEY. Use RUNNER_MODE=pool (docker compose) or ecs.';
+  return null;
+}
+
 export async function runOnce(): Promise<boolean> {
+  if (localRunBlocked()) return false;
   const c = await one('SELECT * FROM claim_run($1, NULL)', [NAME]);
   if (!c?.run_id) return false;
   if (opts.mode === ('ecs' as any)) { await launchEcs(c.org_id, c.run_id); return true; }
   const sink = logSink(c.org_id, c.run_id);
   try {
-    const job = await withOrg(c.org_id, tx => buildJob(tx, c.run_id));
-    sink.log(`Run ${job.kind} started on the Bunyaad managed runner.`);
+    const job = await loadJob(c.org_id, c.run_id);
+    sink.log(`Run ${job.kind} (${job.phase ?? 'plan'} phase) started on the Bunyaad managed runner.`);
     const res = await execute(job, opts, sink.log);
     await sink.close();
-    await finishRun(c.org_id, c.run_id, res);
+    if (res.plan) await storePlan(c.org_id, c.run_id, res.plan);
+    else await finishRun(c.org_id, c.run_id, res);
   } catch (e) {
     sink.log(`Run failed: ${(e as Error).message}`);
     await sink.close();
@@ -95,6 +105,8 @@ export async function scheduleDrift() {
 async function main() {
   await migrate();
   console.log(`${NAME} started (runner mode: ${opts.mode})`);
+  const blocked = localRunBlocked();
+  if (blocked) console.log(`This worker does not execute runs: ${blocked}`);
   let lastDrift = 0, lastPrices = 0, stop = false;
   for (const s of ['SIGTERM', 'SIGINT']) process.on(s, () => { stop = true; });
   while (!stop) {

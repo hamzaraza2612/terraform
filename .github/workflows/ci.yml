@@ -42,11 +42,45 @@ jobs:
           python3 $GITHUB_WORKSPACE/tests/qa5.py
           python3 $GITHUB_WORKSPACE/tests/qa_conn.py
           python3 $GITHUB_WORKSPACE/tests/qa_ux.py /tmp/qa/ux
-      - name: Go-live check script runs
-        working-directory: apps/api
-        run: npm run -s preflight -- --no-db || true
+      - name: SaaS end-to-end (sign-up to plan run, real API, Postgres and OpenTofu)
+        env:
+          E2E_DB: postgres://postgres:postgres@localhost:5432/bunyaad_e2e
+        run: |
+          python3 tests/e2e_cloud.py
+          python3 tests/e2e_plans.py
+      - name: Runner isolation, verified in real containers (Docker, job network policy)
+        env:
+          ISO_DB: postgres://postgres:postgres@localhost:5432/bunyaad_iso
+          ISO_EXPECT_INTERNET: "1"
+        run: sudo env "PATH=$PATH" "ISO_DB=$ISO_DB" "ISO_EXPECT_INTERNET=$ISO_EXPECT_INTERNET" "HOME=$HOME" python3 tests/runner_isolation.py
+      - name: Credential guard accepts every design the app generates (5 clouds)
+        run: python3 tests/guard_generated.py
+      - name: Go-live check (NOT READY for broken or unsafe settings, READY for complete ones, real migrated database)
+        env:
+          PREFLIGHT_DB: postgres://postgres:postgres@localhost:5432/bunyaad_e2e
+        run: python3 tests/preflight_check.py
       - name: Infra format
         run: tofu fmt -check -recursive infra
+      - name: Infra validate (providers downloaded; no backend, nothing applied)
+        working-directory: infra/aws
+        run: tofu init -backend=false -input=false && tofu validate
       - name: Dependency audit
         working-directory: apps/api
         run: npm audit --omit=dev --audit-level=high
+      # last: it restarts Docker, which stops the Postgres service container
+      - name: Firewall on a real host (systemd unit, Docker restarts, boot path, IPv6)
+        run: sudo bash tests/firewall_host.sh
+
+  compose:
+    # The whole product as an operator runs it: every image built, the stack started on a real Docker host,
+    # and used end to end (sign-up to approved apply, logs, cleanup, restart, backup and restore).
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - name: Browser for the UI part
+        run: pip install playwright==1.* && python3 -m playwright install --with-deps chromium
+      - name: Compose stack end to end
+        run: sudo env "PATH=$PATH" "HOME=$HOME" python3 tests/compose_smoke.py

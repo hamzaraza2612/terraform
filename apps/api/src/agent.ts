@@ -28,7 +28,8 @@ async function loop() {
       const res = await execute(job, { mode: (process.env.RUNNER_MODE as any) ?? 'local', image: process.env.RUNNER_IMAGE ?? 'ghcr.io/opentofu/opentofu:1.10',
         tofuBin: process.env.TOFU_BIN ?? 'tofu', workRoot: process.env.RUNNER_WORKDIR ?? '/tmp/bunyaad-agent', timeoutMin: 60 }, l => buf.push(l));
       clearInterval(t); await flush();
-      await api(`/api/agent/runs/${job.run_id}/finish`, { name: NAME, ...res });
+      if (res.plan) await api(`/api/agent/runs/${job.run_id}/plan`, { name: NAME, plan: res.plan.toString('base64') });
+      else await api(`/api/agent/runs/${job.run_id}/finish`, { name: NAME, ...res });
     } catch (e) { console.error((e as Error).message); await new Promise(s => setTimeout(s, 10000)); }
   }
 }
