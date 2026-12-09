@@ -57,7 +57,7 @@ docker compose up -d
   - **Inside each job:** the job's agent checks the policy before customer code starts (no run starts on a stale result) and every `JOB_POLICY_WATCH_SEC` (default 10) while it runs. On a gap it kills the customer processes, fails the run, and uploads no plan.
 
   `docker compose logs orchestrator` names the failing target.
-- **Bounded window:** if someone with root on the host breaks the policy while jobs run, there is a short window before detection: at most one check interval plus the probe time (measured locally: 11.6 s after the rules were flushed, 9.4 s after an injected ACCEPT; `tests/runner_isolation.py` §9). The policy defends jobs from each other, not from the host's root user.
+- **Bounded window:** if someone with root on the host breaks the policy while jobs run, there is a short window before detection: at most one check interval plus the probe time (measured across local and CI runs: 4–21 s; slowest when the rules are flushed, because the probe must time out; `tests/runner_isolation.py` §9). The policy defends jobs from each other, not from the host's root user.
 - **DNS:** jobs resolve names through Docker's resolver, which forwards from inside the job. If the host's upstream resolver has a private address (10/8, 172.16/12, 192.168/16, 169.254/16), the policy blocks it and the canary fails (no claims). Point Docker at a public resolver (`"dns"` in `/etc/docker/daemon.json`).
 
 ## Cloud identities

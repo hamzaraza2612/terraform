@@ -114,7 +114,7 @@ A public website with pricing, docs and security pages; a reviewed-plan approval
 | Managed apply | Off in production until real-account verification (`MANAGED_APPLY`). |
 
 ## 11. Remaining risks (honest list)
-- **Policy loss is detected, not prevented.** Someone with root on the host can still break the rules. Running jobs are then stopped within one check interval plus the probe time (measured locally: 11.6 s and 9.4 s). Connections during that window are possible: the policy protects jobs from each other, not from the host's root user.
+- **Policy loss is detected, not prevented.** Someone with root on the host can still break the rules. Running jobs are then stopped within one check interval plus the probe time (measured across local and CI runs: 4–21 s). Connections during that window are possible: the policy protects jobs from each other, not from the host's root user.
 - **Plan-phase credentials fetched at run time.** See above: arbitrary plan code with internet access can download and use a credential. Detection of configured credentials is pattern-based.
 - **Cloud identity is verified only by emulation.** The trust and role logic is tested against a local STS-style check, not real AWS, Azure or GCP. Customers must configure trust exactly as in `docs/CLOUD_IDENTITY.md`; a read role that has write permissions is the customer's mistake and Bunyaad cannot detect it.
 - **IPv6** is tested only in CI (`tests/firewall_host.sh`); the development sandbox has no IPv6.

@@ -157,6 +157,9 @@ export async function claimAndLaunch(c: OrchestratorConfig): Promise<boolean> {
   // If the job did not report (crash, OOM, timeout, killed), fail the run with what we know.
   const still = await api(c, '/api/runner/job', token);
   if (still.status === 200) {
+    // A job that ended without reporting may have lost its network policy (it can then lose the API too):
+    // check now rather than at the next watchdog tick; on a gap this also stops every other job.
+    if (!(policyLostAt >= started) && res.code !== 86 && !res.timedOut && !policyOff()) await watchPolicy(c).catch(() => {});
     const error = policyLostAt >= started || res.code === 86 ? 'stopped: the job network policy was lost' : res.timedOut ? 'run timed out'
       : res.code === 137 ? 'runner was killed (out of memory?)' : `runner exited without reporting (exit code ${res.code})`;
     await api(c, '/api/runner/logs', token, { lines: [`Job container ended: ${error}.`, ...res.out.split('\n').slice(-20).filter(Boolean)] }).catch(() => {});
