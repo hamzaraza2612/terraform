@@ -271,8 +271,7 @@ CPAGES.billing = function () {
   <div class="grid g4" style="margin-bottom:14px">${P ? P.plans.map(p => `<div class="card kpi cl-plan${p.id === cur ? ' on' : ''}"><div class="l">${esc(p.name)}</div><div class="v">${price(p)}</div><div class="s">${p.usdPerUserMonth ? 'per user per month' : p.usdPerUserMonth === 0 ? 'forever' : 'annual contract'}</div>
     <ul class="cl-ul"><li>${p.maxUsers ? `Up to ${p.maxUsers} users` : 'Unlimited users'}</li><li>${p.maxProjects ? `${p.maxProjects} projects` : 'Unlimited projects'}</li><li>${p.runsPerMonth.toLocaleString()} runs a month${p.overageUsdPerRun ? `, then $${p.overageUsdPerRun} each` : ''}</li>${p.features.map(f => `<li>${feat[f]}</li>`).join('')}</ul>
     ${p.id === cur ? '<span class="pill g">Current plan</span>' : p.id === 'enterprise' ? '<a class="btn sm" href="mailto:sales@bunyaad.dev">Talk to us</a>' : p.id === 'free' ? '' : `<button class="btn sm pri" data-cl="buy" data-plan="${p.id}"${B?.can_manage ? '' : ' disabled'}>Choose ${esc(p.name)}</button>`}</div>`).join('') : ''}</div>
-  ${P ? `<div class="card"><div class="hd"><div><h2>How the price compares</h2><small>Published list prices of the closest alternatives, USD.</small></div></div><div class="bd scrollx"><table class="tbl"><thead><tr><th>Product</th><th>Their price</th><th>Unit</th></tr></thead><tbody>${P.competitors.map(c => `<tr><td>${esc(c.name)}</td><td>$${c.usd}</td><td>${esc(c.unit)}</td></tr>`).join('')}
-   <tr><td><b>Bunyaad Team</b></td><td><b>$15</b></td><td>per user per month, 250 runs included, then $0.45 per run</td></tr></tbody></table></div></div>` : ''}</div>`;
+  </div>`;
 };
 
 async function checkout(planId) {

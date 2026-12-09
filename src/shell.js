@@ -285,7 +285,7 @@ function pDrift() {
   const runs = (CLOUD.runs || []).filter(r => r.kind === 'drift');
   const card = document.createElement('div');
   card.className = 'card'; card.style.marginBottom = '14px';
-  card.innerHTML = `<div class="hd"><div><h2>Drift checks</h2><small>A read-only plan compares the live cloud with your saved state. Schedule it per environment in Deploy.</small></div>
+  card.innerHTML = `<div class="hd"><div><h2>Drift checks</h2><small>A refresh-only plan (it applies nothing) compares the live cloud with your saved state. Schedule it per environment in Deploy.</small></div>
    <span>${(CLOUD.envs || []).map(e => `<button class="btn sm" data-cl="run" data-env="${esc(e.name)}" data-kind="drift">Check ${esc(e.name)}</button>`).join(' ')}</span></div>
    <div class="bd scrollx"><table class="tbl"><thead><tr><th>When</th><th>Environment</th><th>Result</th><th></th></tr></thead><tbody>
    ${runs.map(r => `<tr><td>${when(r.created_at)}</td><td>${esc(r.environment)}</td><td>${r.status === 'succeeded' ? (r.summary?.drift ? '<span class="pill h">Drift found</span>' : '<span class="pill g">No drift</span>') : `<span class="pill m">${esc(r.status.replace('_', ' '))}</span>`}</td><td><button class="btn sm" data-page="deploy">Logs</button></td></tr>`).join('') || '<tr><td colspan="4" class="muted">No drift checks yet. Apply once, then check.</td></tr>'}

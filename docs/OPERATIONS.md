@@ -72,8 +72,11 @@ Applies and destroys produce a plan first. Production plans wait for an admin; a
 ## Database roles
 Migrations run as the owner in `DATABASE_URL`. The app always uses `bunyaad_app`, which is subject to row-level security. Every tenant table has FORCE RLS, but **superusers bypass RLS**. On a managed database, make the owner a non-superuser. With Docker Compose, the bundled Postgres user is a superuser, so the owner connection must be reserved for migrations and operators.
 
+## Managed apply (production)
+With `NODE_ENV=production`, applies and destroys on Bunyaad's runners are refused (`managed_apply_disabled`), both at request time and when a runner claims them. Turn them on only after the cloud identities and the runner have been verified in real accounts (docs/LAUNCH.md S2, S3): set `MANAGED_APPLY=enabled-after-verification` and restart the api and worker. Plans, drift checks and self-hosted runners are not affected.
+
 ## Go-live check
-`cd apps/api && npm run preflight` with the production settings loaded. Exit code 1 means not ready. It also fails if `RUNNER_MODE=local` or `RUNNER_NETWORK_POLICY=off-unsafe-dev-only` is set; the orchestrator refuses the latter in production too. CI runs `tests/preflight_check.py`: broken or unsafe settings must give NOT READY, complete ones READY, and a migrated database must show all migrations applied and row-level security on.
+`cd apps/api && npm run preflight` with the production settings loaded. Exit code 1 means not ready. `--no-db` checks the settings only and exits 2 when they pass: it is never a go-live result. The database part fails if any migration is missing, if any tenant table lacks RLS or FORCE RLS, or if a check cannot run. It also fails if `RUNNER_MODE=local` or `RUNNER_NETWORK_POLICY=off-unsafe-dev-only` is set; the orchestrator refuses the latter in production too. CI runs `tests/preflight_check.py`: broken or unsafe settings must give NOT READY, complete ones READY, and a migrated database must show all migrations applied and row-level security on.
 
 ## Never
 - **Don't set `RUNNER_MODE=local`** on a server. It runs customer code next to the database password, and production refuses it.

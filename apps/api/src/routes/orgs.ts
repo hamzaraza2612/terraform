@@ -6,7 +6,7 @@ import { hashToken, newToken } from '../crypto.js';
 import { HttpError, requireOrg, requireUser, type Role } from '../auth.js';
 import { audit } from '../audit.js';
 import { sendEmail } from '../email.js';
-import { has, planOf, PLANS, COMPETITORS, LimitError } from '../plans.js';
+import { has, planOf, PLANS, LimitError } from '../plans.js';
 import { slugify, me } from './auth.js';
 
 const RoleZ = z.enum(['owner', 'admin', 'developer', 'viewer', 'billing']);
@@ -17,7 +17,7 @@ export async function usageThisMonth(tx: any, metric: string): Promise<number> {
 }
 
 export default async function routes(app: FastifyInstance) {
-  app.get('/api/plans', async () => ({ plans: Object.values(PLANS), competitors: COMPETITORS }));
+  app.get('/api/plans', async () => ({ plans: Object.values(PLANS) }));
 
   app.post('/api/orgs', async (req) => {
     const p = await requireUser(req);

@@ -178,7 +178,7 @@ try:
         ok("API token shown once", "bny_" in pg.inner_text("main"))
         pg.click("#nav [data-page=billing]"); pg.wait_for_selector(".cl-plan", timeout=10000)
         t = pg.inner_text("main")
-        ok("plans and competitor prices shown", "$15" in t and "$39" in t and "Brainboard" in t)
+        ok("plans shown, with no unsubstantiated competitor price comparison", "$15" in t and "$39" in t and "Brainboard" not in t and "How the price compares" not in t)
 
         # ---- organizations
         pg.on("dialog", lambda d: d.accept("Second org"))

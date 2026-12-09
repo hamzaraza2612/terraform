@@ -88,12 +88,38 @@ A public website with pricing, docs and security pages; a reviewed-plan approval
 | High | A plan identity could be saved without an apply identity (applies ran with none), and GCP/Azure settings could be incomplete. | **Fixed.** Identities are saved only as complete pairs (Azure tenant and subscription; GCP provider and service-account emails), and only for the project's cloud. An apply never runs on the plan identity. OCI/DO are refused for all managed runs, plans included. |
 | Medium | CI's go-live step ignored failures (`|| true`). Compose published plain HTTP on 0.0.0.0 by default. The cost page implied a comparison with the real bill. | **Fixed.** `tests/preflight_check.py` asserts NOT READY for broken or unsafe settings, READY for complete ones, and checks a real migrated database. Port 8080 binds 127.0.0.1 by default. Cost figures are labelled list-price estimates. |
 
-## 10. Remaining risks (honest list)
+## 10. Release review (PR #9 consolidation): found and fixed, with tests
+| Severity | Finding | Status / proof |
+|---|---|---|
+| Critical | Provider blocks inside **downloaded modules** (fetched by `tofu init`) were never checked, so a remote module could configure static keys or role chaining during plan. | **Fixed.** After init, a managed run scans `.terraform/modules` (no symlinks, size and count limits, unreadable means refused) plus the project files, before plan. api.test "credential guard: adversarial…" (module with `assume_role`, symlinked module file). Not exercised with a real remote download. |
+| High | HCL scanner bypasses: bare provider labels (`provider aws {`), `dynamic "assume_role"`, nested strings inside `${ }` that desync the scanner, the `awscc` provider, Google `external_credentials`, JSON provider lists. | **Fixed.** The scanner handles nested templates, directives, escapes, heredocs and comments, and refuses any file it cannot close. Adversarial tests cover every listed auth setting of aws/awscc/azurerm/azuread/azapi/google/google-beta, in HCL (quoted, bare, CRLF) and JSON (object and list forms), plus 9 evasion prefixes and 6 malformed files. `tests/guard_generated.py`: every design the app generates for the 5 clouds still passes. |
+| High | `managed` followed the environment's *current* pool. A run queued as managed whose environment was then switched to a self-hosted pool skipped the credential checks on Bunyaad's runner. | **Fixed.** Managed if either the run's own pool or the environment's is Bunyaad's. api.test "credential guard call sites…". |
+| High | Preflight reported missing migrations as WARN; checked RLS but not FORCE RLS; silently skipped the RLS check when its query failed; `--no-db` said READY. | **Fixed.** Every database check fails closed, and `--no-db` exits 2. `tests/preflight_check.py` against a real Postgres: a missing migration, no migration table, RLS off, FORCE RLS off, RLS off on `orgs`, an empty schema, and a query denied by the catalog all give NOT READY, exit 1. |
+| High | Managed apply/destroy could run in production before any real-account verification. | **Fixed.** Refused in production (`managed_apply_disabled`) at request and at claim, unless `MANAGED_APPLY=enabled-after-verification`. api.test "production: managed apply/destroy stays off…". Plans, drift and self-hosted runners are unaffected. |
+| Medium | README claimed prices are "half or less of the cheapest comparable product", and the billing page showed a competitor price table; neither was independently substantiated. README test counts were stale. | **Fixed.** The claim and the table are removed. README states what is implemented, partial, credential-dependent, untested and not built. |
+| Medium | Firewall persistence (systemd, Docker restart, boot) and the IPv6 route were not tested on a real host. | **Added** `tests/firewall_host.sh` to CI (systemd unit, Docker restart, cold Docker start, IPv6 on the job bridge with an IPv6 control). A real reboot: not verified. |
+
+### Production safety review (code and configuration, not a live deployment)
+| Area | Finding |
+|---|---|
+| Database connection | AWS: RDS `rds.force_ssl`, API and worker verify the CA (`DB_SSL_CA=/app/rds-ca.pem`, `rejectUnauthorized`). Compose: Postgres on an internal network only, never published, no TLS inside the host. |
+| Tenant isolation | RLS and FORCE RLS on every tenant table; app role `bunyaad_app` without BYPASSRLS; preflight fails otherwise. Superusers still bypass RLS (OPERATIONS). |
+| MASTER_KEY, OIDC key | AWS: Secrets Manager, read only by the API/worker execution role; never by runner tasks (separate execution role). Compose: `.env` mode 600. No key rotation tooling. |
+| TLS | AWS: ALB TLS 1.2+ (`ELBSecurityPolicy-TLS13-1-2-2021-06`), HTTP→HTTPS 301, app security group only from the ALB. Compose: port 8080 on 127.0.0.1 by default; HTTPS needs your reverse proxy. |
+| Firewall | Boot service with no `ExecStop`; make-before-break; three fail-closed checks. Verified in real Docker; systemd and IPv6 in CI. |
+| Backups, rollback | AWS: RDS 14 days, deletion protection, final snapshot. Compose: documented `pg_dump`/`pg_restore` (tested by `tests/compose_smoke.py` in CI), no automatic job. Migrations forward-only; roll back the app, not the schema. |
+| Docker socket | Only the orchestrator (trusted, runs no customer code) mounts it. It is root-equivalent on the host. |
+| ECS roles | Runner tasks: own execution role (pull and logs only) and a task role with no permissions; worker may only `ecs:RunTask` that task definition and pass those two roles. **Not deployed.** |
+| Limits and cleanup | Jobs: CPU, memory, pids, disk, timeout, read-only root, `--init`, all customer processes reaped, container removed (`--rm`). Services have compose CPU/memory limits. |
+| Managed apply | Off in production until real-account verification (`MANAGED_APPLY`). |
+
+## 11. Remaining risks (honest list)
 - **Policy loss is detected, not prevented.** Someone with root on the host can still break the rules. Running jobs are then stopped within one check interval plus the probe time (measured locally: 11.6 s and 9.4 s). Connections during that window are possible: the policy protects jobs from each other, not from the host's root user.
 - **Plan-phase credentials fetched at run time.** See above: arbitrary plan code with internet access can download and use a credential. Detection of configured credentials is pattern-based.
 - **Cloud identity is verified only by emulation.** The trust and role logic is tested against a local STS-style check, not real AWS, Azure or GCP. Customers must configure trust exactly as in `docs/CLOUD_IDENTITY.md`; a read role that has write permissions is the customer's mistake and Bunyaad cannot detect it.
-- **IPv6 was tested only on a kernel without IPv6** locally. CI runs the suite on a kernel with IPv6.
-- **Public internet and registry reach** from jobs could not be checked here (no direct internet in this sandbox). CI checks them.
+- **IPv6** is tested only in CI (`tests/firewall_host.sh`); the development sandbox has no IPv6.
+- **Public internet and registry reach** from jobs is checked in CI only (the development sandbox has no direct internet).
+- **Compose images** cannot be built in the development sandbox (no access to Docker Hub); `tests/compose_smoke.py` builds and runs the full stack in CI.
 - **State token.** Customer code can read the state token of its own run, so it can read or overwrite that environment's state during the run. It cannot reach other environments, and it cannot finish runs.
 - **Logs.** Customer code controls its own command output, so logs are not evidence. Run status and plan contents come from the agent and the server.
 - **Docker host trust.** The orchestrator holds the Docker socket (root-equivalent) but runs no customer code. Job containers share the host kernel; use ECS/Fargate for hostile multi-tenant workloads.

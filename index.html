@@ -1544,8 +1544,7 @@ CPAGES.billing = function () {
   <div class="grid g4" style="margin-bottom:14px">${P ? P.plans.map(p => `<div class="card kpi cl-plan${p.id === cur ? ' on' : ''}"><div class="l">${esc(p.name)}</div><div class="v">${price(p)}</div><div class="s">${p.usdPerUserMonth ? 'per user per month' : p.usdPerUserMonth === 0 ? 'forever' : 'annual contract'}</div>
     <ul class="cl-ul"><li>${p.maxUsers ? `Up to ${p.maxUsers} users` : 'Unlimited users'}</li><li>${p.maxProjects ? `${p.maxProjects} projects` : 'Unlimited projects'}</li><li>${p.runsPerMonth.toLocaleString()} runs a month${p.overageUsdPerRun ? `, then $${p.overageUsdPerRun} each` : ''}</li>${p.features.map(f => `<li>${feat[f]}</li>`).join('')}</ul>
     ${p.id === cur ? '<span class="pill g">Current plan</span>' : p.id === 'enterprise' ? '<a class="btn sm" href="mailto:sales@bunyaad.dev">Talk to us</a>' : p.id === 'free' ? '' : `<button class="btn sm pri" data-cl="buy" data-plan="${p.id}"${B?.can_manage ? '' : ' disabled'}>Choose ${esc(p.name)}</button>`}</div>`).join('') : ''}</div>
-  ${P ? `<div class="card"><div class="hd"><div><h2>How the price compares</h2><small>Published list prices of the closest alternatives, USD.</small></div></div><div class="bd scrollx"><table class="tbl"><thead><tr><th>Product</th><th>Their price</th><th>Unit</th></tr></thead><tbody>${P.competitors.map(c => `<tr><td>${esc(c.name)}</td><td>$${c.usd}</td><td>${esc(c.unit)}</td></tr>`).join('')}
-   <tr><td><b>Bunyaad Team</b></td><td><b>$15</b></td><td>per user per month, 250 runs included, then $0.45 per run</td></tr></tbody></table></div></div>` : ''}</div>`;
+  </div>`;
 };
 
 async function checkout(planId) {
@@ -1941,7 +1940,7 @@ function pDrift() {
   const runs = (CLOUD.runs || []).filter(r => r.kind === 'drift');
   const card = document.createElement('div');
   card.className = 'card'; card.style.marginBottom = '14px';
-  card.innerHTML = `<div class="hd"><div><h2>Drift checks</h2><small>A read-only plan compares the live cloud with your saved state. Schedule it per environment in Deploy.</small></div>
+  card.innerHTML = `<div class="hd"><div><h2>Drift checks</h2><small>A refresh-only plan (it applies nothing) compares the live cloud with your saved state. Schedule it per environment in Deploy.</small></div>
    <span>${(CLOUD.envs || []).map(e => `<button class="btn sm" data-cl="run" data-env="${esc(e.name)}" data-kind="drift">Check ${esc(e.name)}</button>`).join(' ')}</span></div>
    <div class="bd scrollx"><table class="tbl"><thead><tr><th>When</th><th>Environment</th><th>Result</th><th></th></tr></thead><tbody>
    ${runs.map(r => `<tr><td>${when(r.created_at)}</td><td>${esc(r.environment)}</td><td>${r.status === 'succeeded' ? (r.summary?.drift ? '<span class="pill h">Drift found</span>' : '<span class="pill g">No drift</span>') : `<span class="pill m">${esc(r.status.replace('_', ' '))}</span>`}</td><td><button class="btn sm" data-page="deploy">Logs</button></td></tr>`).join('') || '<tr><td colspan="4" class="muted">No drift checks yet. Apply once, then check.</td></tr>'}

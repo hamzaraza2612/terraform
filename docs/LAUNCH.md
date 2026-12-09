@@ -11,7 +11,8 @@ Going live means merging the reviewed pull request stack into `main` (a person m
 | S3 | **AWS runner (ECS/Fargate) verified in a real account**: never deployed yet | Run `tests/runner_isolation.py`-style probes from a Fargate task: no metadata credentials, no task-role permissions, egress 443/53 only | ☐ |
 | S4 | **Port 8080 not reachable from outside** (compose) / HTTPS listener with TLS 1.2+ and an HTTP→HTTPS redirect (AWS, `infra/aws/edge.tf`) | `curl http://<server-ip>:8080/healthz` fails from another machine; `curl -I http://your-domain` shows a 301 to https | ☐ |
 | S5 | **Backups**: AWS RDS keeps 14 days of automated backups, with deletion protection and a final snapshot (`infra/aws/database.tf`). Compose has **no** automatic backup job: schedule the `pg_dump` from `docs/OPERATIONS.md` and copy it off the machine | Restore one backup into a scratch database before launch | ☐ |
-| S6 | **Preflight green** with production settings | `npm run preflight` exits 0 | ☐ |
+| S6 | **Preflight green** with production settings, database included | `npm run preflight` exits 0 (`--no-db` exits 2: not a go-live result) | ☐ |
+| S7 | **Managed apply stays off** until S2 and S3 are done | `MANAGED_APPLY` unset: applies on Bunyaad's runners are refused in production; plans, drift and self-hosted runners work. Set `MANAGED_APPLY=enabled-after-verification` only afterwards | ☐ |
 
 Two tools tell you whether you are ready:
 - `cd apps/api && npm run preflight` with the production settings loaded: checks every setting, the database, row-level security and the legal pages. Exit code 1 = not ready.
