@@ -17,7 +17,7 @@ const AUDIENCE: Record<string, string> = { aws: 'sts.amazonaws.com', azure: 'api
 /** Build the job a runner needs for one claimed run (called inside the run's org). */
 export async function buildJob(tx: Tx, runId: string): Promise<Job> {
   const r = (await tx.query(`
-    SELECT r.id, r.kind, r.org_id, r.phase, r.plan_sealed, r.plan_sha256, r.status, p.name AS project, p.cloud, e.name AS env, e.id AS env_id, e.cloud_auth, e.variables_sealed, e.agent_pool_id, v.files, o.slug
+    SELECT r.id, r.kind, r.org_id, r.phase, r.plan_sealed, r.plan_sha256, r.status, p.name AS project, p.cloud, e.name AS env, e.id AS env_id, e.cloud_auth, e.variables_sealed, r.agent_pool_id AS run_pool, e.agent_pool_id AS env_pool, v.files, o.slug
     FROM runs r JOIN projects p ON p.id = r.project_id JOIN environments e ON e.id = r.environment_id
     JOIN design_versions v ON v.id = r.version_id JOIN orgs o ON o.id = r.org_id WHERE r.id = $1`, [runId])).rows[0];
   let plan: Job['plan'];
@@ -31,7 +31,9 @@ export async function buildJob(tx: Tx, runId: string): Promise<Job> {
   const phase: 'plan' | 'apply' = r.phase === 'apply' && ['apply', 'destroy'].includes(r.kind) ? 'apply' : 'plan';
   // Managed runs (Bunyaad's runners) get cloud access only through the phase-bound OIDC identity, so the
   // project may not bring its own long-lived credentials. Self-hosted agents use the customer's own.
-  const managed = !r.agent_pool_id;
+  // Managed when either the run (which decides who claims it) or its environment uses Bunyaad's runners:
+  // an environment switched to a self-hosted pool after the run was queued must not skip the checks.
+  const managed = !r.run_pool || !r.env_pool;
   const vars = readVars(r.org_id, r.variables_sealed);
   if (managed) {
     if (['oci', 'do'].includes(r.cloud)) throw new HttpError(409, 'unsupported_managed', 'Oracle Cloud and DigitalOcean projects need a self-hosted runner');

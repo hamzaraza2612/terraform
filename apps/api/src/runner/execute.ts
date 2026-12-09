@@ -1,8 +1,8 @@
 import { spawn } from 'node:child_process';
-import { chmodSync, chownSync, closeSync, constants as FS, fstatSync, lchownSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, rmSync, writeFileSync, existsSync } from 'node:fs';
+import { chmodSync, chownSync, closeSync, constants as FS, fstatSync, lchownSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, rmSync, writeFileSync, existsSync, lstatSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { dirname, join, resolve } from 'node:path';
-import { noAmbientCredentials } from '../credential-guard.js';
+import { noAmbientCredentials, credentialProblems } from '../credential-guard.js';
 
 // Runs OpenTofu for one job in a fresh directory, in a container (managed) or on the host (agent/dev).
 // The job carries everything: files, state-backend credentials, and cloud identity (OIDC token).
@@ -49,6 +49,30 @@ export function readCustomerFile(path: string, max: number, ownerUid?: number): 
     if (off !== f.size) throw new Error('plan file changed while reading');
     return buf;
   } finally { closeSync(fd); }
+}
+
+/** After `tofu init`, a managed run's workspace also holds downloaded modules (.terraform/modules), which may
+ *  configure providers. Check every configuration file there before plan. Fail closed: symbolic links, too many
+ *  files, files too large or unreadable are problems too. Customer processes are gone when this runs. */
+export function scanWorkspace(dir: string, ownerUid?: number): string[] {
+  const files: Record<string, string> = {}, problems: string[] = [];
+  let count = 0, bytes = 0;
+  const walk = (rel: string) => {
+    const abs = join(dir, rel);
+    for (const name of readdirSync(abs)) {
+      const r = rel ? `${rel}/${name}` : name;
+      if (r === '.bunyaad' || r === '.terraform/providers' || r === 'bunyaad.plan' || r === '.terraform/plugins') continue;
+      const st = lstatSync(join(dir, r));
+      if (st.isSymbolicLink()) { problems.push(`${r}: symbolic links are not allowed in managed runs`); continue; }
+      if (st.isDirectory()) { walk(r); continue; }
+      if (!/\.(tf|tf\.json|tfvars|tfvars\.json)$/.test(name)) continue;
+      if (++count > 5000 || (bytes += st.size) > 50 * 1024 * 1024) { problems.push('too many or too large configuration files to check'); return; }
+      try { files[r] = readCustomerFile(join(dir, r), 5 * 1024 * 1024, ownerUid).toString('utf8'); }
+      catch (e) { problems.push(`${r}: could not be checked (${(e as Error).message.replace('plan file', 'file')})`); }
+    }
+  };
+  try { walk(''); } catch (e) { problems.push(`workspace could not be checked (${(e as Error).message})`); }
+  return [...problems, ...credentialProblems(files)];
 }
 
 /** Processes still owned by uid (alive or zombie), from /proc. */
@@ -191,6 +215,14 @@ export async function execute(job: Job, o: ExecOptions, log: (line: string) => v
     log(`$ tofu init`);
     let code = await tofu(['init', '-input=false']);
     if (code !== 0) return { ok: false, exitCode: code, summary: { ...summary, error: 'init failed' } };
+    if (job.managed) {
+      const bad = o.tainted ? ['the run was stopped'] : scanWorkspace(dir, o.runAs?.uid);
+      if (bad.length) {
+        for (const b of bad.slice(0, 20)) log(`Refused: ${b}`);
+        log('Managed runs use only Bunyaad\'s short-lived cloud identity: modules and files may not configure other credentials.');
+        return { ok: false, exitCode: 1, summary: { ...summary, error: 'refused: configuration brings its own cloud credentials' } };
+      }
+    }
     if (job.kind === 'drift') {
       log('$ tofu plan -refresh-only -detailed-exitcode');
       code = await tofu(['plan', '-refresh-only', '-input=false', '-detailed-exitcode', '-lock-timeout=60s', ...varFile]);

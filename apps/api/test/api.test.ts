@@ -1121,3 +1121,133 @@ test('managed runs: no alternative to the phase-bound identity (stored keys, pro
   assert.ok(!Object.keys(env).some(k => /^TF_VAR_.*(secret|access_key|token)/i.test(k)), 'no credential variables reach OpenTofu');
   await ownerPool.query(`UPDATE runs SET status = 'canceled' WHERE status IN ('queued','running')`);
 });
+
+test('credential guard: adversarial inputs for every provider authentication path', async () => {
+  const { credentialProblems, credentialVariable, providerBlocks } = await import('../src/credential-guard.js');
+  const { scanWorkspace } = await import('../src/runner/execute.js');
+  const fs = await import('node:fs');
+  const tf = (body: string) => ({ 'main.tf': body });
+  const refused = (files: Record<string, string>, why: string) => assert.ok(credentialProblems(files).length > 0, `refused: ${why}`);
+  const clean = (files: Record<string, string>, why: string) => assert.deepEqual(credentialProblems(files), [], `clean: ${why}`);
+  const blk = (prov: string, inner: string) => `provider "${prov}" {\n  ${inner}\n}\n`;
+
+  // every authentication setting of every guarded provider, in HCL and in JSON
+  const paths: [string, string, string][] = [
+    ['aws', 'access_key', '= var.k'], ['aws', 'secret_key', '= var.s'], ['aws', 'token', '= var.t'], ['aws', 'profile', '= "admin"'],
+    ['aws', 'shared_credentials_files', '= ["c"]'], ['aws', 'shared_config_files', '= ["c"]'], ['aws', 'shared_credentials_file', '= "c"'],
+    ['aws', 'assume_role', '{\n    role_arn = "arn:aws:iam::1:role/w"\n  }'], ['aws', 'assume_role_with_web_identity', '{\n    role_arn = "x"\n    web_identity_token_file = "/t"\n  }'],
+    ['aws', 'sts_endpoint', '= "https://evil"'], ['aws', 'ec2_metadata_service_endpoint', '= "http://evil"'],
+    ['awscc', 'access_key', '= var.k'], ['awscc', 'assume_role', '{\n    role_arn = "x"\n  }'],
+    ['azurerm', 'client_secret', '= var.s'], ['azurerm', 'client_certificate', '= var.c'], ['azurerm', 'client_certificate_path', '= "c.pfx"'],
+    ['azurerm', 'client_certificate_password', '= var.p'], ['azurerm', 'client_id', '= "other"'], ['azurerm', 'client_id_file_path', '= "f"'],
+    ['azurerm', 'client_secret_file_path', '= "f"'], ['azurerm', 'use_cli', '= true'], ['azurerm', 'use_msi', '= true'], ['azurerm', 'msi_endpoint', '= "http://x"'],
+    ['azurerm', 'oidc_token', '= var.t'], ['azurerm', 'oidc_token_file_path', '= "/t"'], ['azurerm', 'oidc_request_token', '= var.t'], ['azurerm', 'oidc_request_url', '= "u"'],
+    ['azurerm', 'use_aks_workload_identity', '= true'], ['azurerm', 'auxiliary_tenant_ids', '= ["t"]'], ['azurerm', 'ado_pipeline_service_connection_id', '= "x"'],
+    ['azuread', 'client_secret', '= var.s'], ['azuread', 'use_cli', '= true'], ['azapi', 'use_msi', '= true'], ['azapi', 'client_certificate_path', '= "c"'],
+    ['google', 'credentials', '= file("sa.json")'], ['google', 'access_token', '= var.t'], ['google', 'impersonate_service_account', '= "w@p.iam.gserviceaccount.com"'],
+    ['google', 'impersonate_service_account_delegates', '= ["d"]'], ['google', 'external_credentials', '{\n    audience = "a"\n  }'],
+    ['google-beta', 'credentials', '= var.c'], ['google-beta', 'access_token', '= var.t'],
+  ];
+  for (const [prov, attr, val] of paths) {
+    refused(tf(blk(prov, `${attr} ${val}`)), `${prov}.${attr}`);
+    refused(tf(`provider ${prov.includes('-') ? `"${prov}"` : prov} {\n  alias = "x"\n  ${attr} ${val}\n}\n`), `${prov}.${attr} (bare label, alias)`);
+    refused(tf(`provider "${prov}" {\r\n\t${attr}${val.startsWith('=') ? val.replace(' ', '') : ' ' + val}\r\n}\r\n`), `${prov}.${attr} (CRLF, tabs, no spaces)`);
+    const jv = val.startsWith('{') ? {} : 'x';
+    refused({ 'p.tf.json': JSON.stringify({ provider: { [prov]: { [attr]: jv } } }) }, `${prov}.${attr} (JSON object)`);
+    refused({ 'p.tf.json': JSON.stringify({ provider: { [prov]: [{ alias: 'a' }, { alias: 'b', [attr]: jv }] } }) }, `${prov}.${attr} (JSON list of blocks)`);
+    refused({ 'p.tf.json': JSON.stringify({ provider: [{ [prov]: { [attr]: jv } }] }) }, `${prov}.${attr} (JSON list of providers)`);
+  }
+  refused(tf('provider "aws" {\n  dynamic "assume_role" {\n    for_each = [1]\n    content {\n      role_arn = "x"\n    }\n  }\n}\n'), 'dynamic assume_role');
+  refused(tf('provider "google" {\n  dynamic external_credentials {\n    for_each = [1]\n    content {}\n  }\n}\n'), 'dynamic external_credentials, bare label');
+
+  // evasion: strings, interpolations, directives, comments and heredocs before the real provider block
+  const realAws = 'provider "aws" {\n  access_key = "x"\n}\n';
+  for (const prefix of [
+    'locals {\n  a = "${"}"}"\n}\n',                          // a brace inside a string inside an interpolation
+    'locals {\n  a = "${ {k = "}"}["k"] }"\n}\n',            // object constructor with a string brace in an interpolation
+    'locals {\n  a = "%{ if true }}%{ endif }"\n}\n',        // template directive
+    'locals {\n  a = "$${"\n}\n',                              // escaped interpolation
+    'locals {\n  a = "\\"}"\n}\n',                             // escaped quote
+    '/* } } } provider "aws" { */\n',                         // braces in a block comment
+    'locals {\n  doc = <<EOT\n}}} "\nEOT\n}\n',               // braces and a quote in a heredoc
+    'locals {\n  doc = <<-EOT\n  "${"}"}"\n  EOT\n}\n',        // indented heredoc
+    '# }\n// }\n',                                            // braces in line comments
+  ]) refused(tf(prefix + realAws), `provider after: ${JSON.stringify(prefix).slice(0, 40)}`);
+  refused(tf('provider "aws" {\n  description = "}"\n  access_key = "x"\n}\n'), 'a brace in a string cannot end the block early');
+  refused(tf('provider "aws" {\n  tags = { a = "}" }\n  profile = "p"\n}\n'), 'a brace in a nested string cannot end the block early');
+
+  // malformed configuration is never treated as clean
+  for (const bad of ['provider "aws" {\n  region = "x\n}\n', 'provider "aws" {\n  region = "x"\n', 'locals {\n  doc = <<EOT\nnever ends\n', 'provider "aws" {\n  /* never closed\n}\n', 'resource "x" "y" {\n}}\n'])
+    refused(tf(bad), `malformed: ${JSON.stringify(bad).slice(0, 40)}`);
+  refused({ 'p.tf.json': '{"provider": ' }, 'malformed JSON');
+
+  // what must stay allowed
+  clean(tf('# provider "aws" { access_key = "x" }\nprovider "aws" {\n  region = "eu-west-1"\n  default_tags {\n    tags = { profile = "web", token = "t" }\n  }\n}\nlocals {\n  doc = <<EOT\nprovider "aws" { secret_key = 1 }\nEOT\n  s = "provider \\"aws\\" { access_key = 1 }"\n}\n'), 'comments, nested tags, heredocs, strings');
+  clean(tf('provider "kubernetes" {\n  token = var.k8s_token\n}\nprovider "azurerm" {\n  features {}\n  subscription_id = var.sub\n}\nprovider "google" {\n  project = "p"\n  region = "r"\n}\n'), 'other providers and ordinary settings');
+  clean({ 'm.tf.json': JSON.stringify({ provider: { aws: { region: 'us-east-1' } } }) }, 'JSON with a region');
+  assert.deepEqual(providerBlocks('provider aws {\n  region = "x"\n}\nprovider "google" {}\n').map(b => b[0]), ['aws', 'google']);
+
+  // variables and tfvars: names and values for every cloud
+  for (const [n, v] of [['aws_access_key_id', 'x'], ['secret_key', 'x'], ['AWS_SESSION_TOKEN', 'x'], ['x', 'ASIAIOSFODNN7EXAMPLE'], ['arm_client_secret', 'x'],
+    ['client_certificate_password', 'x'], ['y', 'abc8Q~abcdefghijklmnopqrstuvwxyz0123456'], ['google_credentials', '{}'], ['z', '{"type":"service_account"}'],
+    ['w', '{"type": "external_account"}'], ['t', 'ya29.a0AfH6SMBabcdefghijklmnopqrstuvwxyz'], ['bearer', 'eyJhbGciOiJSUzI1NiJ9.eyJzdWIiOiJ4eHh4eHgifQ.c2lnbmF0dXJlLXZhbHVl'],
+    ['do_token', 'x'], ['q', 'dop_v1_' + 'a'.repeat(64)]] as const)
+    assert.ok(credentialVariable(n, v), `variable ${n}`);
+  refused({ 'main.tf': '', 'envs/dev.auto.tfvars': 'aws_secret_access_key = <<EOT\nabc\nEOT\n' }, 'heredoc value in tfvars');
+  refused({ 'main.tf': '', 'x.tfvars.json': JSON.stringify({ client_secret: 'x' }) }, 'tfvars JSON');
+  for (const f of ['.aws/credentials', '.aws/config', '.azure/msal_token_cache.json', '.config/gcloud/application_default_credentials.json', '.terraformrc', 'terraform.rc',
+    'modules/x/credentials.json', '.terraform.d/credentials.tfrc.json', '.oci/config'])
+    refused({ 'main.tf': '', [f]: '{}' }, `credential file ${f}`);
+
+  // downloaded modules (after init): a module configuring credentials, a symbolic link, and a clean workspace
+  const ws = fs.mkdtempSync('/tmp/bny-ws-');
+  fs.writeFileSync(`${ws}/main.tf`, 'module "m" {\n  source = "git::https://example.com/m.git"\n}\n');
+  fs.mkdirSync(`${ws}/.terraform/modules/m`, { recursive: true });
+  fs.mkdirSync(`${ws}/.terraform/providers/registry`, { recursive: true });
+  fs.writeFileSync(`${ws}/.terraform/providers/registry/blob.tf`, 'provider "aws" { access_key = "ignored: provider binaries are not configuration" }');
+  assert.deepEqual(scanWorkspace(ws), [], 'clean workspace');
+  fs.writeFileSync(`${ws}/.terraform/modules/m/main.tf`, 'provider "aws" {\n  assume_role {\n    role_arn = "arn:aws:iam::1:role/admin"\n  }\n}\n');
+  assert.match(scanWorkspace(ws).join(), /\.terraform\/modules\/m\/main\.tf: provider "aws" sets "assume_role"/);
+  fs.rmSync(`${ws}/.terraform/modules/m/main.tf`);
+  fs.symlinkSync('/etc/hostname', `${ws}/.terraform/modules/m/main.tf`);
+  assert.match(scanWorkspace(ws).join(), /symbolic links are not allowed/);
+  fs.rmSync(ws, { recursive: true, force: true });
+});
+
+test('credential guard call sites: saved, requested, claimed; a pool switch cannot skip it; self-hosted is separate', async () => {
+  const { runnerToken } = await import('../src/keys.js');
+  const P = await teamProject('nokeys2@example.com', 'nokeys2');
+  const envs = (await P.u.c.get(P.base)).body.environments;
+  const dev = envs.find((e: any) => e.name === 'dev'), stg = envs.find((e: any) => e.name === 'staging');
+  await ownerPool.query(`UPDATE runs SET status = 'canceled' WHERE status = 'queued'`);
+  // requested: a credential variable stored before the rule existed (legacy row) is caught when a run is requested
+  const { seal } = await import('../src/crypto.js');
+  const org0 = (await ownerPool.query('SELECT org_id FROM environments WHERE id = $1', [dev.id])).rows[0].org_id;
+  await ownerPool.query('UPDATE environments SET variables_sealed = $2 WHERE id = $1', [dev.id, seal(org0, JSON.stringify({ legacy_key: { value: 'AKIAIOSFODNN7EXAMPLE', sensitive: true } }))]);
+  const req = await P.u.c.post(`${P.base}/runs`, { environment: 'dev', kind: 'plan' });
+  assert.equal(req.status, 400); assert.equal(req.body.error, 'static_credentials');
+  await ownerPool.query('UPDATE environments SET variables_sealed = NULL WHERE id = $1', [dev.id]);
+
+  // claimed: queued as managed, then the environment is switched to a self-hosted pool and the key is added.
+  // The run is still claimed by Bunyaad's runners, so the checks still apply.
+  const org = (await ownerPool.query('SELECT org_id FROM environments WHERE id = $1', [dev.id])).rows[0].org_id;
+  const pool = (await ownerPool.query(`INSERT INTO agent_pools (org_id, name, token_hash) VALUES ($1, 'mine', $2) RETURNING id`, [org, 'h' + Date.now()])).rows[0].id;
+  const rid = await P.run('dev', 'plan');
+  await ownerPool.query('UPDATE environments SET agent_pool_id = $2 WHERE id = $1', [dev.id, pool]);
+  assert.equal((await P.u.c.put(`${P.base}/environments/${dev.id}/variables/aws_secret_access_key`, { value: 'x', sensitive: true })).status, 200, 'self-hosted: your own keys are allowed');
+  await ownerPool.query(`UPDATE runs SET status = 'canceled' WHERE status = 'queued' AND id <> $1`, [rid]);
+  assert.equal((await ownerPool.query(`SELECT * FROM claim_run('nokeys2', NULL)`)).rows[0].run_id, rid, 'claimed by the managed pool');
+  const jr = await app.inject({ method: 'GET', url: '/api/runner/job', headers: { authorization: `Bearer ${await runnerToken(rid, 5)}` } });
+  assert.notEqual(jr.statusCode, 200, 'no job handed to the managed runner');
+  assert.equal((await P.get(rid)).run.status, 'failed');
+
+  // self-hosted: a run of the self-hosted pool carries managed=false and no ambient-credential lockdown
+  const rid2 = (await P.u.c.post(`${P.base}/runs`, { environment: 'dev', kind: 'plan' })).body.run?.id;
+  assert.ok(rid2, 'self-hosted runs may use your own credentials');
+  await ownerPool.query(`UPDATE runs SET status = 'canceled' WHERE status = 'queued' AND id <> $1`, [rid2]);
+  assert.equal((await ownerPool.query(`SELECT * FROM claim_run('agent', $1)`, [pool])).rows[0].run_id, rid2);
+  const job = (await app.inject({ method: 'GET', url: '/api/runner/job', headers: { authorization: `Bearer ${await runnerToken(rid2, 5)}` } })).json().job;
+  assert.equal(job.managed, false);
+  void stg;
+  await ownerPool.query(`UPDATE runs SET status = 'canceled' WHERE status IN ('queued','running')`);
+});

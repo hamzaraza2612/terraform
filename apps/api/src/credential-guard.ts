@@ -31,6 +31,8 @@ const CRED_VALUES: [string, RegExp][] = [
   ['a Google credential file', /"type"\s*:\s*"(authorized_user|external_account|impersonated_service_account)"/],
   ['a Google OAuth access token', /\bya29\.[\w-]{20,}/],
   ['a DigitalOcean token', /\bdo[po]_v1_[a-f0-9]{64}\b/],
+  ['a bearer token (JWT)', /\beyJ[\w-]{8,}\.eyJ[\w-]{8,}\.[\w-]{8,}/],
+  ['a PEM private key for a cloud API (OCI)', /-----BEGIN (RSA )?PRIVATE KEY-----[\s\S]{0,4000}?(oci|oracle|tenancy)/i],
 ];
 const AZURE_SECRET = /^[A-Za-z0-9_.-]{3}\dQ~[A-Za-z0-9_.~-]{31,34}$/;
 
@@ -41,9 +43,9 @@ const PROVIDER_AUTH: Record<string, string[]> = {
   azurerm: ['client_id', 'client_id_file_path', 'client_secret', 'client_secret_file_path', 'client_certificate', 'client_certificate_path',
     'client_certificate_password', 'oidc_token', 'oidc_token_file_path', 'oidc_request_token', 'oidc_request_url', 'use_cli', 'use_msi',
     'msi_endpoint', 'use_aks_workload_identity', 'auxiliary_tenant_ids', 'ado_pipeline_service_connection_id'],
-  google: ['credentials', 'access_token', 'impersonate_service_account', 'impersonate_service_account_delegates'],
+  google: ['credentials', 'access_token', 'impersonate_service_account', 'impersonate_service_account_delegates', 'external_credentials'],
 };
-PROVIDER_AUTH.azuread = PROVIDER_AUTH.azurerm; PROVIDER_AUTH.azapi = PROVIDER_AUTH.azurerm; PROVIDER_AUTH['google-beta'] = PROVIDER_AUTH.google;
+PROVIDER_AUTH.awscc = PROVIDER_AUTH.aws; PROVIDER_AUTH.azuread = PROVIDER_AUTH.azurerm; PROVIDER_AUTH.azapi = PROVIDER_AUTH.azurerm; PROVIDER_AUTH['google-beta'] = PROVIDER_AUTH.google;
 
 /** Files that would act as credential or CLI configuration (HOME is not the workspace, but refuse them anyway). */
 const CRED_FILES = /(^|\/)(\.aws|\.azure|\.config\/gcloud|\.terraform\.d|\.bunyaad|\.docker|\.oci)(\/|$)|(^|\/)(\.terraformrc|terraform\.rc|\.tofurc|application_default_credentials\.json|credentials\.json)$/i;
@@ -56,47 +58,73 @@ export function credentialVariable(name: string, value: string): string | null {
   return null;
 }
 
-/** Blank comments, string contents and heredocs with spaces (newlines kept), so every offset still matches
- *  the source and braces or names inside strings or comments cannot hide or fake a provider block. */
+export class HclScanError extends Error {}
+
+/** Blank comments, string contents and heredocs with spaces (newlines kept), so every offset still matches the
+ *  source and braces or names inside strings or comments cannot hide or fake a provider block. Template
+ *  interpolations (`${ }`, `%{ }`) are scanned as expressions, with nested strings, braces and heredocs.
+ *  Anything the scanner cannot close (a string, comment, heredoc or brace) throws: such a file would not parse
+ *  for OpenTofu either, and an unparseable file must never be treated as clean. */
 export function hclSkeleton(src: string): string {
-  const out = src.split('');
-  const blank = (a: number, b: number) => { for (let k = a; k < b && k < out.length; k++) if (out[k] !== '\n') out[k] = ' '; };
-  let i = 0; const n = src.length;
-  while (i < n) {
-    const c = src[i], d = src[i + 1];
-    if (c === '#' || (c === '/' && d === '/')) { const e = src.indexOf('\n', i); const j = e < 0 ? n : e; blank(i, j); i = j; continue; }
-    if (c === '/' && d === '*') { const e = src.indexOf('*/', i + 2); const j = e < 0 ? n : e + 2; blank(i, j); i = j; continue; }
-    if (c === '<' && d === '<') {
-      const m = /^<<-?\s*([A-Za-z_][\w-]*)[^\n]*\n/.exec(src.slice(i));
-      if (m) {
-        let j = i + m[0].length; const end = new RegExp(`^\\s*${m[1]}\\s*$`);
-        while (j < n) { const nl = src.indexOf('\n', j); const line = src.slice(j, nl < 0 ? n : nl); j = nl < 0 ? n : nl + 1; if (end.test(line)) break; }
-        blank(i, j); out[i] = '"'; i = j; continue;
-      }
+  const out = src.split(''), n = src.length;
+  const blank = (a: number, b: number) => { for (let k = a; k < b && k < n; k++) if (out[k] !== '\n') out[k] = ' '; };
+  const fail = (what: string, at: number) => { throw new HclScanError(`${what} (line ${src.slice(0, at).split('\n').length})`); };
+  // returns the index just past a heredoc starting at i (src[i..] = '<<'), or -1 if it is not one
+  const heredoc = (i: number): number => {
+    const m = /^<<-?([A-Za-z_][\w-]*)\r?\n/.exec(src.slice(i, i + 300));
+    if (!m) return -1;
+    let j = i + m[0].length; const end = new RegExp(`^\\s*${m[1]}\\s*\\r?$`);
+    while (j < n) {
+      const nl = src.indexOf('\n', j), line = src.slice(j, nl < 0 ? n : nl);
+      if (end.test(line)) return j + line.length;
+      // heredocs are templates: interpolations inside them are expressions (they may hold strings with braces)
+      j = nl < 0 ? n : nl + 1;
     }
-    if (c === '"') {
-      let j = i + 1, depth = 0;      // ${ ... } interpolation may itself contain strings and braces
-      while (j < n) {
-        if (src[j] === '\\') { j += 2; continue; }
-        if (src[j] === '$' && src[j + 1] === '{') { depth++; j += 2; continue; }
-        if (depth && src[j] === '}') { depth--; j++; continue; }
-        if (!depth && src[j] === '"') break;
-        j++;
-      }
-      blank(i + 1, j); i = j + 1; continue;
+    return fail('unterminated heredoc', i);
+  };
+  // template body: from i (after the opening quote) to the closing quote; returns the index of the quote
+  const template = (i: number, quote: string): number => {
+    let j = i;
+    while (j < n) {
+      const c = src[j];
+      if (c === '\\') { j += 2; continue; }
+      if ((c === '$' || c === '%') && src[j + 1] === c && src[j + 2] === '{') { j += 3; continue; }   // $${ and %%{ are literal
+      if ((c === '$' || c === '%') && src[j + 1] === '{') { j = expr(j + 2, '}'); j++; continue; }
+      if (c === quote) return j;
+      if (c === '\n') fail('unterminated string', i);
+      j++;
     }
-    i++;
-  }
+    return fail('unterminated string', i);
+  };
+  // expression or body until the matching closer; returns the closer's index (or n at top level)
+  const expr = (i: number, closer: string | null): number => {
+    let j = i;
+    while (j < n) {
+      const c = src[j], d = src[j + 1];
+      if (c === '#' || (c === '/' && d === '/')) { const e = src.indexOf('\n', j); const k = e < 0 ? n : e; blank(j, k); j = k; continue; }
+      if (c === '/' && d === '*') { const e = src.indexOf('*/', j + 2); if (e < 0) fail('unterminated comment', j); blank(j, e + 2); j = e + 2; continue; }
+      if (c === '<' && d === '<') { const k = heredoc(j); if (k > 0) { blank(j + 1, k); out[j] = '"'; j = k; continue; } }
+      if (c === '"') { const k = template(j + 1, '"'); blank(j + 1, k); j = k + 1; continue; }
+      if (c === '{' || c === '[' || c === '(') { const want = c === '{' ? '}' : c === '[' ? ']' : ')'; j = expr(j + 1, want) + 1; continue; }
+      if (c === '}' || c === ']' || c === ')') { if (c === closer) return j; fail(`unbalanced "${c}"`, j); }
+      j++;
+    }
+    if (closer) fail(`missing "${closer}"`, i);
+    return n;
+  };
+  expr(0, null);
   return out.join('');
 }
 
-/** Provider blocks in HCL: [provider name, the block's top-level body (nested blocks' contents blanked)]. */
-export function providerBlocks(src: string): [string, string][] {
-  const sk = hclSkeleton(src), out: [string, string][] = [];
-  const re = /(^|[\s}])provider\s*"(\s*)"\s*\{/g; let m: RegExpExecArray | null;
+/** Provider blocks in HCL: [provider name, the block's top-level body (nested blocks' contents blanked),
+ *  labels of `dynamic` blocks at its top level]. Labels may be quoted strings or bare identifiers. */
+export function providerBlocks(src: string): [string, string, string[]][] {
+  const sk = hclSkeleton(src), out: [string, string, string[]][] = [];
+  const re = /(^|[\s}])provider\s*(?:"(\s*)"|([A-Za-z_][\w-]*))\s*\{/g; let m: RegExpExecArray | null;
   while ((m = re.exec(sk))) {
-    const q = m.index + m[0].indexOf('"');
-    const name = src.slice(q + 1, q + 1 + m[2].length).trim();
+    let name: string;
+    if (m[3] !== undefined) name = m[3];
+    else { const q = m.index + m[0].indexOf('"'); name = src.slice(q + 1, q + 1 + m[2].length).trim(); }
     const body: string[] = []; let depth = 1, j = re.lastIndex;
     for (; j < sk.length && depth; j++) {
       const ch = sk[j], before = depth;
@@ -104,31 +132,45 @@ export function providerBlocks(src: string): [string, string][] {
       else if (ch === '}' || ch === ']' || ch === ')') depth--;
       body.push(before === 1 || ch === '\n' ? ch : ' ');   // keep the top level, including a nested block's opening brace
     }
-    out.push([name, body.join('')]);
+    const start = re.lastIndex, b = body.join('');
+    const dyn: string[] = [];
+    for (const dm of b.matchAll(/(^|[\s{])dynamic\s*(?:"(\s*)"|([A-Za-z_][\w-]*))\s*\{/g)) {
+      if (dm[3] !== undefined) dyn.push(dm[3]);
+      else { const q = start + dm.index! + dm[0].indexOf('"'); dyn.push(src.slice(q + 1, q + 1 + dm[2].length).trim()); }
+    }
+    out.push([name, b, dyn]);
   }
   return out;
 }
 
 function hclProviderProblems(path: string, src: string): string[] {
+  let blocks: [string, string, string[]][];
+  try { blocks = providerBlocks(src); } catch (e) { return [`${path}: could not be checked (${(e as Error).message})`]; }
   const out: string[] = [];
-  for (const [name, body] of providerBlocks(src)) {
+  for (const [name, body, dyn] of blocks) {
     const banned = PROVIDER_AUTH[name]; if (!banned) continue;
     for (const a of banned) {
-      if (new RegExp(`(^|[\\s{])${a}\\s*(=|\\{)`, 'm').test(body)) out.push(`${path}: provider "${name}" sets "${a}"`);
+      if (new RegExp(`(^|[\\s{])${a}\\s*(=|\\{)`, 'm').test(body) || dyn.includes(a)) out.push(`${path}: provider "${name}" sets "${a}"`);
     }
   }
-  // dynamic blocks or for_each tricks cannot add provider arguments; but a provider body can only be HCL here
   return out;
 }
 
 function jsonProviderProblems(path: string, src: string): string[] {
   let j: any; try { j = JSON.parse(src); } catch { return [`${path}: not valid JSON`]; }
   const out: string[] = [];
-  const prov = j?.provider; if (!prov || typeof prov !== 'object') return out;
-  for (const [name, v] of Object.entries(prov)) {
-    const banned = PROVIDER_AUTH[name]; if (!banned) continue;
-    for (const block of (Array.isArray(v) ? v : [v])) for (const a of banned) if (block && typeof block === 'object' && a in block) out.push(`${path}: provider "${name}" sets "${a}"`);
-  }
+  const check = (name: string, block: any) => {
+    const banned = PROVIDER_AUTH[name]; if (!banned || !block || typeof block !== 'object') return;
+    for (const a of banned) if (a in block) out.push(`${path}: provider "${name}" sets "${a}"`);
+    // JSON has no dynamic blocks for providers, but refuse one by name anyway
+    if (block.dynamic && typeof block.dynamic === 'object') for (const a of banned) if (a in block.dynamic) out.push(`${path}: provider "${name}" sets "${a}"`);
+  };
+  const visit = (prov: any) => {
+    if (Array.isArray(prov)) { prov.forEach(visit); return; }
+    if (!prov || typeof prov !== 'object') return;
+    for (const [name, v] of Object.entries(prov)) for (const block of (Array.isArray(v) ? v : [v])) check(name, block);
+  };
+  for (const root of Array.isArray(j) ? j : [j]) if (root && typeof root === 'object') visit(root.provider);
   return out;
 }
 
@@ -142,7 +184,7 @@ export function credentialProblems(files: Record<string, string>, vars: Vars = {
     if (/\.tf$/.test(path)) out.push(...hclProviderProblems(path, content));
     if (/\.tf\.json$/.test(path)) out.push(...jsonProviderProblems(path, content));
     if (/\.tfvars$/.test(path)) {
-      for (const m of content.matchAll(/^\s*([A-Za-z_][\w-]*)\s*=\s*"([^"\n]*)"/gm)) { const w = credentialVariable(m[1], m[2]); if (w) out.push(`${path}: ${w}`); }
+      for (const m of content.matchAll(/^\s*([A-Za-z_][\w-]*)\s*=\s*(.*)$/gm)) { const w = credentialVariable(m[1], m[2]); if (w) out.push(`${path}: ${w}`); }
     }
     if (/\.tfvars\.json$/.test(path)) {
       try { for (const [k, v] of Object.entries(JSON.parse(content))) { const w = credentialVariable(k, typeof v === 'string' ? v : JSON.stringify(v)); if (w) out.push(`${path}: ${w}`); } }
@@ -160,5 +202,6 @@ export function noAmbientCredentials(home: string): Record<string, string> {
     AWS_SHARED_CREDENTIALS_FILE: '/dev/null', AWS_CONFIG_FILE: '/dev/null', AWS_EC2_METADATA_DISABLED: 'true',
     ARM_USE_CLI: 'false', ARM_USE_MSI: 'false', AZURE_CONFIG_DIR: `${home}/.azure-empty`,
     CLOUDSDK_CONFIG: `${home}/.gcloud-empty`, TF_CLI_CONFIG_FILE: '/dev/null',
+    GCE_METADATA_HOST: '127.0.0.1:9', GCE_METADATA_IP: '127.0.0.1:9', NO_GCE_CHECK: 'True',
   };
 }
