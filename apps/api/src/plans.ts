@@ -1,5 +1,4 @@
-// One place for what each plan costs and allows. Prices are set at half or less of the
-// cheapest comparable competitor (see docs/pricing.md); change them here only.
+// One place for what each plan costs and allows; change them here only.
 
 export type Feature = 'git_pr' | 'apply' | 'drift' | 'approvals' | 'sso' | 'agents' | 'audit_export' | 'custom_policies';
 
@@ -38,13 +37,6 @@ export const PLANS: Record<Plan['id'], Plan> = {
   },
 };
 
-// Published competitor list prices this pricing is measured against (USD, checked 2026-12-07).
-export const COMPETITORS = [
-  { name: 'Brainboard Pro', unit: 'per user per month', usd: 99 },
-  { name: 'Scalr', unit: 'per run after 50 free', usd: 0.99 },
-  { name: 'HCP Terraform Essentials', unit: 'per managed resource per month', usd: 0.10 },
-  { name: 'Spacelift Starter', unit: 'per month', usd: 399 },
-];
 
 export function planOf(id: string): Plan {
   return PLANS[id as Plan['id']] ?? PLANS.free;

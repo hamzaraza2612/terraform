@@ -27,8 +27,9 @@ MASTER_KEY=$(openssl rand -base64 32 | tr -d '\n')
 OIDC_PRIVATE_KEY="${KEY_PEM}"
 # Runner containers authenticate with this; they never see the database or MASTER_KEY.
 RUNNER_POOL_SECRET=$(rand 36)
-# Set to 127.0.0.1 when a reverse proxy on this machine terminates HTTPS.
-BIND_ADDRESS=0.0.0.0
+# Plain HTTP only from this machine; put an HTTPS reverse proxy in front (docs/OPERATIONS.md).
+# 0.0.0.0 exposes plain HTTP to the network: only for a test box behind its own firewall.
+BIND_ADDRESS=127.0.0.1
 
 # Email: 'log' prints sign-in links to the api logs. For real email use resend + RESEND_API_KEY.
 EMAIL_PROVIDER=log

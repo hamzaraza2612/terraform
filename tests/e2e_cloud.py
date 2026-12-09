@@ -95,7 +95,7 @@ try:
         # ---- overview dashboard
         tab(pg, "overview"); pg.wait_for_timeout(500)
         t = pg.inner_text("main")
-        ok("dashboard shows health, findings, cost and resources", all(x in t for x in ["Health", "Open findings", "Monthly cost", "Resources"]), t[:300])
+        ok("dashboard shows health, findings, cost and resources", all(x in t for x in ["Health", "Open findings", "Estimated monthly cost", "Resources"]), t[:300])
         ok("dashboard draws the architecture preview", pg.locator("svg.mm rect").count() >= 8)
         ok("dashboard lists environments and versions", "Environments" in t and "v1" in t)
         ok("no sample billing in the cloud app", "sample" not in t.lower())
@@ -170,6 +170,7 @@ try:
 
         # ---- account menu: team and billing
         pg.click("details.acct summary"); pg.click(".acct [data-page=team]"); pg.wait_for_selector("#inv")
+        pg.wait_for_load_state("networkidle"); pg.wait_for_timeout(500)   # the page re-renders once members load
         pg.fill("#inv-email", "sara@example.com"); pg.click("#inv button")
         try: pg.wait_for_function("document.querySelector('main').innerText.includes('sara@example.com')", timeout=10000)
         except Exception: pass
@@ -178,7 +179,7 @@ try:
         ok("API token shown once", "bny_" in pg.inner_text("main"))
         pg.click("#nav [data-page=billing]"); pg.wait_for_selector(".cl-plan", timeout=10000)
         t = pg.inner_text("main")
-        ok("plans and competitor prices shown", "$15" in t and "$39" in t and "Brainboard" in t)
+        ok("plans shown, with no unsubstantiated competitor price comparison", "$15" in t and "$39" in t and "Brainboard" not in t and "How the price compares" not in t)
 
         # ---- organizations
         pg.on("dialog", lambda d: d.accept("Second org"))

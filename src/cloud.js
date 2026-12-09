@@ -193,6 +193,7 @@ CPAGES.deploy = function () {
     ${CLOUD.envs.map(e => `<div class="cl-env"><div class="rowx" style="border:0;padding:0 0 6px"><p><b>${esc(e.name)}</b><small>${e.requires_approval ? 'Apply needs an approval' : 'Apply runs straight away'}${e.drift_hours ? ` · drift check every ${e.drift_hours} h` : ''}${e.agent_pool_id ? ' · self-hosted runner' : ''}</small></p>
       <span><button class="btn sm" data-cl="run" data-env="${esc(e.name)}" data-kind="plan">Plan</button> <button class="btn sm pri" data-cl="run" data-env="${esc(e.name)}" data-kind="apply"${canApply ? '' : ' disabled title="Apply needs the Team plan"'}>Apply</button></span></div>
       <details data-det="${e.id}"${CLOUD.openDet?.has(e.id) ? ' open' : ''}><summary class="muted" style="cursor:pointer;font-size:13px">Cloud access and rules</summary><form class="cl-envf" data-env="${e.id}">
+       <p class="muted" style="font-size:12.5px;margin:0 0 8px">${e.agent_pool_id ? 'Self-hosted runner: your runner uses its own cloud credentials. Bunyaad does not limit what plans can do with them.' : 'Bunyaad runners: plans get only the read-only identity, applies the apply identity after approval. Stored cloud keys and provider credentials are refused.'}</p>
        ${authFields.map(([k, l, ph]) => `<div class="field"><label for="${e.id}-${k}">${l}</label><input class="inp" id="${e.id}-${k}" name="${k}" value="${esc(e.cloud_auth?.[k] || '')}" placeholder="${esc(ph)}"></div>`).join('') || '<p class="muted">This cloud uses credentials on a self-hosted runner.</p>'}
        <label class="cl-check"><input type="checkbox" name="requires_approval"${e.requires_approval ? ' checked' : ''}> Require approval for apply</label>
        <div class="field"><label for="${e.id}-drift">Drift check every (hours, empty = off)</label><input class="inp" id="${e.id}-drift" name="drift_hours" inputmode="numeric" value="${e.drift_hours || ''}"></div>
@@ -270,8 +271,7 @@ CPAGES.billing = function () {
   <div class="grid g4" style="margin-bottom:14px">${P ? P.plans.map(p => `<div class="card kpi cl-plan${p.id === cur ? ' on' : ''}"><div class="l">${esc(p.name)}</div><div class="v">${price(p)}</div><div class="s">${p.usdPerUserMonth ? 'per user per month' : p.usdPerUserMonth === 0 ? 'forever' : 'annual contract'}</div>
     <ul class="cl-ul"><li>${p.maxUsers ? `Up to ${p.maxUsers} users` : 'Unlimited users'}</li><li>${p.maxProjects ? `${p.maxProjects} projects` : 'Unlimited projects'}</li><li>${p.runsPerMonth.toLocaleString()} runs a month${p.overageUsdPerRun ? `, then $${p.overageUsdPerRun} each` : ''}</li>${p.features.map(f => `<li>${feat[f]}</li>`).join('')}</ul>
     ${p.id === cur ? '<span class="pill g">Current plan</span>' : p.id === 'enterprise' ? '<a class="btn sm" href="mailto:sales@bunyaad.dev">Talk to us</a>' : p.id === 'free' ? '' : `<button class="btn sm pri" data-cl="buy" data-plan="${p.id}"${B?.can_manage ? '' : ' disabled'}>Choose ${esc(p.name)}</button>`}</div>`).join('') : ''}</div>
-  ${P ? `<div class="card"><div class="hd"><div><h2>How the price compares</h2><small>Published list prices of the closest alternatives, USD.</small></div></div><div class="bd scrollx"><table class="tbl"><thead><tr><th>Product</th><th>Their price</th><th>Unit</th></tr></thead><tbody>${P.competitors.map(c => `<tr><td>${esc(c.name)}</td><td>$${c.usd}</td><td>${esc(c.unit)}</td></tr>`).join('')}
-   <tr><td><b>Bunyaad Team</b></td><td><b>$15</b></td><td>per user per month, 250 runs included, then $0.45 per run</td></tr></tbody></table></div></div>` : ''}</div>`;
+  </div>`;
 };
 
 async function checkout(planId) {
@@ -371,7 +371,7 @@ async function reviewPlan(id) {
       Plan <span class="mono">${esc((run.plan_sha256 || '').slice(0, 16))}…</span> — read by Bunyaad from the plan file that will be applied, byte for byte.</p>
     <div class="rv-counts">${['create', 'update', 'replace', 'delete'].map(k => `<div class="rv-count"><span>${ACT[k][2].split(' (')[0]}</span><b class="${c[k] ? ACT[k][1] : ''}">${c[k] || 0}</b></div>`).join('')}</div>
     ${(P.warnings || []).length ? `<div class="banner warn" style="margin-bottom:10px"><b>Before you approve</b><ul style="margin:6px 0 0;padding-left:18px">${P.warnings.slice(0, 12).map(w => `<li>${esc(w.text)}</li>`).join('')}</ul></div>` : ''}
-    <p style="margin:6px 0"><b>Monthly cost:</b> ${cost}</p>
+    <p style="margin:6px 0"><b>Estimated monthly cost</b> (list prices, not your bill): ${cost}</p>
     <div class="rv-list">${(P.changes || []).map(x => `<div class="rv-row"><b class="${ACT[x.action]?.[1] || ''}">${ACT[x.action]?.[0] || '?'}</b><span class="mono">${esc(x.address)}</span><small class="muted">${ACT[x.action]?.[2] || esc(x.action)}</small></div>`).join('')}
       ${P.total_changes > (P.changes || []).length ? `<p class="muted" style="padding:8px">…and ${P.total_changes - P.changes.length} more</p>` : ''}</div>
     ${prodConfirm ? `<div class="field" style="margin-top:12px"><label for="rv-confirm">This destroys or replaces production resources. Type the project name <b>${esc(CLOUD.project?.name || '')}</b> to confirm</label><input class="inp" id="rv-confirm" name="confirm" autocomplete="off"></div>` : ''}

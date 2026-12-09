@@ -23,6 +23,8 @@ DB = os.environ.get("ISO_DB", "postgres://postgres@localhost/bunyaad_iso?host=/t
 TCP = "@localhost:" in DB
 API_DB = DB.replace("@localhost:", "@host.docker.internal:") if TCP else DB
 FW = str(ROOT / "scripts/runner-firewall.sh")
+# a second job network with Docker's inter-container traffic left ON: here our policy is the only barrier
+NET_X, BRIDGE_X, SUBNET_X, JOBS_X, GW_X, API_X = "bny_test_x", "bny-test-x", "172.31.248.0/24", "172.31.248.128/25", "172.31.248.1", "172.31.248.2"
 opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 print = functools.partial(print, flush=True)
 fails = []
@@ -111,10 +113,10 @@ def jobs_left():
     return sh("docker", "ps", "-aq", "--filter", "label=bunyaad.role=job", check=False).stdout.strip()
 
 def cleanup():
-    for n in ("bny-test-api", "bny-x-listen"): sh("docker", "rm", "-f", n, check=False)
+    for n in ("bny-test-api", "bny-x-listen", "bny-x-a", "bny-x-b", "bny-x-api", "bny-x-a2"): sh("docker", "rm", "-f", n, check=False)
     for c in sh("docker", "ps", "-aq", "--filter", "label=bunyaad.role", check=False).stdout.split(): sh("docker", "rm", "-f", c, check=False)
-    sh("docker", "network", "rm", NET_JOBS, "bny_test_plain", check=False)
-    sh(FW, "--remove", check=False)
+    sh("docker", "network", "rm", NET_JOBS, "bny_test_plain", NET_X, check=False)
+    sh(FW, "--remove", "--stop-jobs", check=False)
 
 def main():
     sh("npm", "run", "-s", "build", cwd=API_DIR)
@@ -306,8 +308,8 @@ echo "XRUN open=$open api=$api api22=$api22 dnsapi=$dnsapi dnspub=$dnspub regist
     ok("policy changed (job-to-job allowed by a new rule): nothing is claimed", r.stdout.strip().endswith("[false]") and A["get"](rq)["run"]["status"] == "queued", r.stdout + r.stderr[-300:])
     ok("the refusal names the cross-run gap", "peer-job" in r.stderr, r.stderr[-400:])
     sh(FW, JOBS, SUBNET, BRIDGE, API_IP, "8080")
-    jump = [l for l in sh("iptables", "-S", "DOCKER-USER").stdout.splitlines() if f"-s {JOBS}" in l and "BUNYAAD-JOBS" in l][0]
-    sh("iptables", *jump.replace("-A ", "-D ", 1).split())
+    jump = [l for l in sh("iptables", "-S", "DOCKER-USER").stdout.splitlines() if f"-s {JOBS}" in l and "BNY-JOBS-" in l][0]
+    sh("bash", "-c", "iptables " + jump.replace("-A ", "-D ", 1))
     r = orch(1)
     ok("policy changed (job chain unhooked): nothing is claimed", r.stdout.strip().endswith("[false]") and A["get"](rq)["run"]["status"] == "queued", r.stdout + r.stderr[-300:])
     ok("and the refusal names what is no longer blocked", "metadata" in r.stderr or "private" in r.stderr, r.stderr[-300:])
@@ -328,6 +330,114 @@ echo "XRUN open=$open api=$api api22=$api22 dnsapi=$dnsapi dnspub=$dnspub regist
     ok("file: an unreadable (mode 000) file is refused", str(c.get("locked", "")).startswith("refused:"), c)
     ok("file: a file not owned by the customer user is refused", "owner" in str(c.get("root")), c)
     ok("file: a file a background process kept replacing with a symlink is refused or honest, never followed", c.get("swap") in ("read:y",) or "symbolic" in str(c.get("swap")), c)
+
+
+    # 9. firewall lifecycle (P0): established flows, replacement without a gap, removal while jobs run,
+    #    a higher-priority ACCEPT, and termination of running jobs when the policy is lost
+    sh(FW, "--remove", "--stop-jobs")
+    sh("docker", "network", "create", "--subnet", SUBNET_X, "--ip-range", JOBS_X, "--gateway", GW_X, "-o", f"com.docker.network.bridge.name={BRIDGE_X}", NET_X)
+    XARGS = [JOBS_X, SUBNET_X, BRIDGE_X, API_X, "8080"]
+    SERVER = "const n=require('net');let c=0;n.createServer(s=>{s.on('data',d=>{c++;s.write(d)});s.on('error',()=>{})}).listen(PORT);setInterval(()=>console.log('GOT '+c),100)"
+    CLIENT = ("const n=require('net');let ok=0,err='';const s=n.connect(PORT,'HOST');s.on('data',()=>ok++);"
+              "s.on('error',e=>{err=e.code||'error'});s.on('close',()=>{err=err||'closed'});"
+              "setInterval(()=>{if(!err)s.write('ping\\n');console.log('ECHO '+ok+' '+(err||'-'))},100)")
+    def last(name, key):
+        out = sh("docker", "logs", name, check=False).stdout.strip().splitlines()
+        vals = [l.split()[1:] for l in out if l.startswith(key + " ")]
+        return vals[-1] if vals else None
+    sh("docker", "run", "-d", "--name", "bny-x-api", "--network", NET_X, "--ip", API_X, IMG, "node", "-e", SERVER.replace("PORT", "8080"))
+    sh("docker", "run", "-d", "--name", "bny-x-b", "--network", NET_X, IMG, "node", "-e", SERVER.replace("PORT", "7777"))
+    bip = sh("docker", "inspect", "-f", "{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}", "bny-x-b").stdout.strip()
+    sh("docker", "run", "-d", "--name", "bny-x-a", "--network", NET_X, IMG, "node", "-e", CLIENT.replace("PORT", "7777").replace("HOST", bip))
+    sh("docker", "run", "-d", "--name", "bny-x-a2", "--network", NET_X, IMG, "node", "-e", CLIENT.replace("PORT", "8080").replace("HOST", API_X))
+    time.sleep(3)
+    b0 = int((last("bny-x-b", "GOT") or ["0"])[0]); a2_0 = int((last("bny-x-a2", "ECHO") or ["0"])[0])
+    ok("lifecycle control: before the policy, job A has a live connection to job B", b0 > 5, b0)
+    fw = sh(FW, *XARGS, check=False)
+    ok("lifecycle: policy installs over live connections", fw.returncode == 0, fw.stdout + fw.stderr)
+    t_inst = time.time(); time.sleep(0.5)
+    b1 = int((last("bny-x-b", "GOT") or ["0"])[0]); time.sleep(3)
+    b2 = int((last("bny-x-b", "GOT") or ["0"])[0]); a = last("bny-x-a", "ECHO") or ["?", "?"]
+    a2 = last("bny-x-a2", "ECHO") or ["0", "?"]
+    ok("lifecycle: a job-to-job connection established before the policy is cut once it is installed (no data gets through)", b2 == b1, (b0, b1, b2, a))
+    ok("lifecycle: a connection to the API established before the policy keeps working", a2[1] == "-" and int(a2[0]) > a2_0 + 10, (a2_0, a2))
+    for n in ("bny-x-a", "bny-x-a2"): sh("docker", "rm", "-f", n, check=False)
+
+    # replacing the policy (systemd restart/reload, Docker restart) never opens a window
+    PROBE_LOOP = ("const n=require('net');let hits=0,tries=0;const go=()=>{tries++;const s=n.connect({host:'HOST',port:7777,timeout:300});"
+                  "s.on('connect',()=>{hits++;s.destroy()});s.on('error',()=>{});s.on('timeout',()=>s.destroy());};setInterval(go,5);"
+                  "setInterval(()=>console.log('HITS '+hits+' '+tries),100)")
+    sh("docker", "run", "-d", "--name", "bny-x-a", "--label", "bunyaad.role=job", "--network", NET_X, IMG, "node", "-e", PROBE_LOOP.replace("HOST", bip))
+    time.sleep(1)
+    h0 = int((last("bny-x-a", "HITS") or ["0"])[0])
+    reinstalls = [sh(FW, *XARGS, check=False).returncode for _ in range(5)]
+    time.sleep(0.5); h1 = last("bny-x-a", "HITS") or ["?", "0"]
+    ok("lifecycle: 5 policy replacements while a job hammers its neighbour (every 5 ms): 0 connections get through",
+       reinstalls == [0] * 5 and h0 == 0 and int(h1[0]) == 0 and int(h1[1]) > 200, (reinstalls, h0, h1))
+    rm = sh(FW, "--remove", check=False)
+    ok("lifecycle: removing the policy is refused while job containers run", rm.returncode != 0 and "refusing" in rm.stderr, rm.stdout + rm.stderr)
+    time.sleep(0.5); h2 = last("bny-x-a", "HITS") or ["?"]
+    ok("lifecycle: and the policy is still in force afterwards", int(h2[0]) == 0 and "BNY-JOBS-" in sh("iptables", "-S", "DOCKER-USER").stdout, h2)
+    # control: a remove-then-install (the old behaviour) leaves a window the prober does see
+    sh("iptables", "-F", "DOCKER-USER"); time.sleep(0.4); sh(FW, *XARGS); time.sleep(0.4)
+    h3 = last("bny-x-a", "HITS") or ["0"]
+    ok("lifecycle control: a 0.4 s gap without the policy is caught by the same prober", int(h3[0]) > 0, h3)
+    unit = (ROOT / "deploy/systemd/bunyaad-runner-firewall.service").read_text()
+    ok("lifecycle: the boot service never removes rules on stop or restart (no ExecStop)", not re.search(r"^ExecStop", unit, re.M), unit)
+    for n in ("bny-x-a", "bny-x-b", "bny-x-api"): sh("docker", "rm", "-f", n, check=False)
+    sh(FW, "--remove", "--stop-jobs"); sh("docker", "network", "rm", NET_X, check=False)
+    sh(FW, JOBS, SUBNET, BRIDGE, API_IP, "8080")
+
+    # two real jobs running under the real orchestrator; then the policy goes away, or is overridden
+    LONG = 'resource "terraform_data" "long" {\n  provisioner "local-exec" {\n    command = "for i in $(seq 1 150); do sleep 1; done"\n  }\n}\n'
+    F, G = tenant("isof", {"main.tf": LONG}), tenant("isog", {"main.tf": LONG})
+    def orchestrator():
+        return subprocess.Popen(["node", "dist/runner-orchestrator.js"], cwd=API_DIR, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
+                                env={**oenv, "RUNNER_CONCURRENCY": "2", "POLICY_RECHECK_SEC": "3", "POLICY_WATCH_SEC": "5", "JOB_POLICY_WATCH_SEC": "4"})
+    def two_running(*runs):
+        t0 = time.time()
+        while time.time() - t0 < 150:
+            jobs = [c for c in jobs_left().split() if c]
+            if len(jobs) == 2 and all(T["get"](r)["run"]["status"] == "running" and T["get"](r)["run"].get("phase") == "apply" for T, r in runs): return True
+            time.sleep(1)
+        return False
+    def gone_and_failed(*runs, secs=60):
+        t0 = time.time()
+        while time.time() - t0 < secs:
+            st = [T["get"](r)["run"] for T, r in runs]
+            if not jobs_left() and all(x["status"] == "failed" for x in st): return time.time() - t0, st
+            time.sleep(0.5)
+        return None, [T["get"](r)["run"] for T, r in runs]
+    def stop(p):
+        p.send_signal(signal.SIGTERM)
+        try: return p.communicate(timeout=60)[0]
+        except subprocess.TimeoutExpired: p.kill(); return p.communicate()[0]
+    for label, breaker, fixer in [
+        ("policy removed (rules flushed by hand)",
+         lambda: [sh("iptables", "-F", "DOCKER-USER")] + [sh("bash", "-c", "iptables " + l.replace("-A ", "-D ", 1)) for l in sh("iptables", "-S", "INPUT").stdout.splitlines() if "bunyaad-jobs" in l],
+         lambda: sh(FW, JOBS, SUBNET, BRIDGE, API_IP, "8080")),
+        ("a higher-priority ACCEPT for job-to-job traffic (FORWARD, above Docker and our chain)",
+         lambda: sh("iptables", "-I", "FORWARD", "1", "-s", JOBS, "-d", JOBS, "-j", "ACCEPT"),
+         lambda: sh("iptables", "-D", "FORWARD", "-s", JOBS, "-d", JOBS, "-j", "ACCEPT")),
+    ]:
+        o = orchestrator()
+        rf, rg = F["new_run"](), G["new_run"]()
+        up = two_running((F, rf), (G, rg))
+        ok(f"policy lost [{label}]: two jobs are running first", up, (F["get"](rf)["run"]["status"], G["get"](rg)["run"]["status"], jobs_left()))
+        t0 = time.time(); breaker()
+        took, st = gone_and_failed((F, rf), (G, rg))
+        # a job whose agent was still in its start-up check reports "not in place": also stopped, no customer code
+        ok(f"policy lost [{label}]: both running jobs are stopped and failed (took {took and round(took, 1)} s)",
+           took is not None and all(re.search(r"network policy (was lost|not in place)", (x.get("summary") or {}).get("error", "")) for x in st), [(x["status"], x.get("summary")) for x in st])
+        # (staging: the killed apply's dev state lock is released by the worker's reaper, which this test does not run)
+        rn = F["new_run"]("plan", "staging")
+        s_new = wait(F, rn, {"running", "succeeded", "failed"}, 20)
+        ok(f"policy lost [{label}]: nothing new is claimed", s_new == "queued" and not jobs_left(), s_new)
+        fixer()
+        ok(f"policy back [{label}]: claims resume", wait(F, rn, {"succeeded", "failed"}, 120) == "succeeded", F["get"](rn)["run"]["status"])
+        out = stop(o)
+        ok(f"policy lost [{label}]: the orchestrator says why", "policy" in out and ("lost" in out or "not in place" in out), out[-500:])
+        sh(FW, JOBS, SUBNET, BRIDGE, API_IP, "8080")
 
     # 6. timeout
     hang = {"main.tf": 'resource "terraform_data" "hang" {\n  provisioner "local-exec" {\n    command = "sleep 600"\n  }\n}\n'}

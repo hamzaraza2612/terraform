@@ -1,7 +1,8 @@
 import { spawn } from 'node:child_process';
-import { chmodSync, chownSync, closeSync, constants as FS, fstatSync, lchownSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, rmSync, writeFileSync, existsSync } from 'node:fs';
+import { chmodSync, chownSync, closeSync, constants as FS, fstatSync, lchownSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, rmSync, writeFileSync, existsSync, lstatSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { dirname, join, resolve } from 'node:path';
+import { noAmbientCredentials, credentialProblems } from '../credential-guard.js';
 
 // Runs OpenTofu for one job in a fresh directory, in a container (managed) or on the host (agent/dev).
 // The job carries everything: files, state-backend credentials, and cloud identity (OIDC token).
@@ -18,6 +19,7 @@ export interface Job {
   variables?: Record<string, { value: string; sensitive: boolean }>;
   phase?: 'plan' | 'apply';             // apply/destroy runs: 'plan' saves a plan for review, 'apply' applies it
   plan?: { b64: string; sha256: string };  // apply phase only: the exact plan that was approved
+  managed?: boolean;                    // Bunyaad's runners: cloud access only through the phase-bound OIDC identity
 }
 
 export interface RunResult { ok: boolean; exitCode: number; summary: { add: number; change: number; destroy: number; drift?: boolean; error?: string }; plan?: Buffer }
@@ -47,6 +49,35 @@ export function readCustomerFile(path: string, max: number, ownerUid?: number): 
     if (off !== f.size) throw new Error('plan file changed while reading');
     return buf;
   } finally { closeSync(fd); }
+}
+
+/** After `tofu init`, a managed run's workspace also holds downloaded modules (.terraform/modules), which may
+ *  configure providers. Check them, and the project's own files, before plan. The agent may not list the
+ *  workspace itself (it is the customer's, mode 0711, and the agent has no DAC override), so it walks only
+ *  .terraform/modules, which init creates. Fail closed: symbolic links, unreadable entries, too many files or
+ *  bytes are problems too. Customer processes are gone when this runs (no customer code runs during init). */
+export function scanWorkspace(dir: string, ownerUid?: number, projectFiles: Record<string, string> = {}): string[] {
+  const files: Record<string, string> = { ...projectFiles }, problems: string[] = [];
+  let count = 0, bytes = 0;
+  const walk = (rel: string) => {
+    for (const name of readdirSync(join(dir, rel))) {
+      const r = `${rel}/${name}`;
+      const st = lstatSync(join(dir, r));
+      if (st.isSymbolicLink()) { problems.push(`${r}: symbolic links are not allowed in managed runs`); continue; }
+      if (st.isDirectory()) { walk(r); continue; }
+      if (!/\.(tf|tf\.json|tfvars|tfvars\.json)$/.test(name)) continue;
+      if (++count > 5000 || (bytes += st.size) > 50 * 1024 * 1024) { problems.push('too many or too large module files to check'); return; }
+      try { files[r] = readCustomerFile(join(dir, r), 5 * 1024 * 1024, ownerUid).toString('utf8'); }
+      catch (e) { problems.push(`${r}: could not be checked (${(e as Error).message.replace('plan file', 'file')})`); }
+    }
+  };
+  try {
+    const mods = join(dir, '.terraform/modules');
+    const st = (() => { try { return lstatSync(mods); } catch { return null; } })();
+    if (st?.isSymbolicLink()) problems.push('.terraform/modules: symbolic links are not allowed in managed runs');
+    else if (st?.isDirectory()) walk('.terraform/modules');
+  } catch (e) { problems.push(`downloaded modules could not be checked (${(e as Error).message})`); }
+  return [...problems, ...credentialProblems(files)];
 }
 
 /** Processes still owned by uid (alive or zombie), from /proc. */
@@ -102,6 +133,7 @@ export function prepare(job: Job, root: string): string {
   mkdirSync(join(dir, '.bunyaad'), { recursive: true, mode: 0o700 });
   for (const [p, content] of Object.entries(job.files)) {
     if (!SAFE.test(p)) throw new Error(`Refusing unsafe file path: ${p}`);
+    if (p === '.bunyaad' || p.startsWith('.bunyaad/')) throw new Error(`Refusing a file in Bunyaad's own directory: ${p}`);
     const full = resolve(dir, p);
     if (!full.startsWith(dir + '/')) throw new Error(`Refusing file outside the run directory: ${p}`);
     mkdirSync(dirname(full), { recursive: true });
@@ -123,6 +155,7 @@ function backendEnv(job: Job): Record<string, string> {
 
 function run(cmd: string, args: string[], env: Record<string, string>, cwd: string, log: (l: string) => void, timeoutMs: number, secrets: string[], o?: ExecOptions): Promise<number> {
   return new Promise(res => {
+    if (o?.tainted) { log('Not started: the run was stopped for safety.'); return res(1); }
     const p = spawn(cmd, args, { cwd, env: { PATH: process.env.PATH ?? '/usr/bin:/bin', HOME: cwd, ...env }, stdio: ['ignore', 'pipe', 'pipe'],
       detached: true, ...(o?.runAs ? { uid: o.runAs.uid, gid: o.runAs.gid } : {}) });
     const killGroup = (sig: NodeJS.Signals) => { try { process.kill(-p.pid!, sig); } catch { /* gone */ } };
@@ -152,7 +185,15 @@ export async function execute(job: Job, o: ExecOptions, log: (line: string) => v
   const inner = o.mode === 'docker' ? '/work' : dir;
   if (job.cloud_auth?.gcp_workload_provider && job.oidc) writeFileSync(join(dir, '.bunyaad/gcp.json'), gcpCredentialConfig(job, inner));
   const vars = Object.fromEntries(Object.entries(job.variables ?? {}).map(([k, x]) => [`TF_VAR_${k}`, x.value]));
-  const env = { ...backendEnv(job), ...cloudEnv(job, inner), ...vars };
+  // Managed runs: HOME is an empty directory outside the workspace, and SDK credential files, CLI logins and
+  // instance metadata are switched off, so the only cloud identity is the one in cloudEnv().
+  // (.bunyaad is Bunyaad's own: project files may not use it, and it is emptied here first.)
+  let home: string | null = null;
+  if (job.managed) {
+    home = `${inner}/.bunyaad/home`;
+    rmSync(join(dir, '.bunyaad/home'), { recursive: true, force: true }); mkdirSync(join(dir, '.bunyaad/home'), { mode: 0o700 });
+  }
+  const env = { ...backendEnv(job), ...vars, ...(home ? noAmbientCredentials(home) : {}), ...cloudEnv(job, inner) };
   const secrets = [job.backend.password, job.oidc?.token ?? '', ...Object.values(job.variables ?? {}).filter(x => x.sensitive && x.value.length >= 4).map(x => x.value)];
   const varFile = job.environment && job.files[`envs/${job.environment}.tfvars`] ? [`-var-file=envs/${job.environment}.tfvars`] : [];
   const deadline = Date.now() + o.timeoutMin * 60e3;
@@ -171,7 +212,7 @@ export async function execute(job: Job, o: ExecOptions, log: (line: string) => v
     if (o.mode === 'local') return run(o.tofuBin, args, env, dir, lg, left, secrets, o);
     const d = ['run', '--rm', '-v', `${dir}:/work`, '-w', '/work', '--user', '1000:1000', '--cpus', '1', '--memory', '2g', '--pids-limit', '512',
       '--cap-drop', 'ALL', '--security-opt', 'no-new-privileges', ...(o.network ? ['--network', o.network] : []),
-      ...Object.keys(env).flatMap(k => ['-e', k]), '-e', 'HOME=/work', o.image, ...args];
+      ...Object.keys(env).flatMap(k => ['-e', k]), ...('HOME' in env ? [] : ['-e', 'HOME=/work']), o.image, ...args];
     return run('docker', d, env, dir, lg, left, secrets);
   };
   const summary = { add: 0, change: 0, destroy: 0 } as RunResult['summary'];
@@ -179,6 +220,14 @@ export async function execute(job: Job, o: ExecOptions, log: (line: string) => v
     log(`$ tofu init`);
     let code = await tofu(['init', '-input=false']);
     if (code !== 0) return { ok: false, exitCode: code, summary: { ...summary, error: 'init failed' } };
+    if (job.managed) {
+      const bad = o.tainted ? ['the run was stopped'] : scanWorkspace(dir, o.runAs?.uid, job.files ?? {});
+      if (bad.length) {
+        for (const b of bad.slice(0, 20)) log(`Refused: ${b}`);
+        log('Managed runs use only Bunyaad\'s short-lived cloud identity: modules and files may not configure other credentials.');
+        return { ok: false, exitCode: 1, summary: { ...summary, error: 'refused: configuration brings its own cloud credentials' } };
+      }
+    }
     if (job.kind === 'drift') {
       log('$ tofu plan -refresh-only -detailed-exitcode');
       code = await tofu(['plan', '-refresh-only', '-input=false', '-detailed-exitcode', '-lock-timeout=60s', ...varFile]);

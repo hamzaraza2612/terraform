@@ -7,6 +7,7 @@ import { readVars } from './routes/projects.js';
 import { seal, unseal } from './crypto.js';
 import { inspectPlan, planWarnings } from './plan-file.js';
 import { HttpError } from './auth.js';
+import { credentialProblems } from './credential-guard.js';
 
 export const PLAN_TTL_HOURS = Number(process.env.PLAN_TTL_HOURS ?? 24);
 export const MAX_PLAN_BYTES = 25 * 1024 * 1024;
@@ -16,7 +17,7 @@ const AUDIENCE: Record<string, string> = { aws: 'sts.amazonaws.com', azure: 'api
 /** Build the job a runner needs for one claimed run (called inside the run's org). */
 export async function buildJob(tx: Tx, runId: string): Promise<Job> {
   const r = (await tx.query(`
-    SELECT r.id, r.kind, r.org_id, r.phase, r.plan_sealed, r.plan_sha256, r.status, p.name AS project, p.cloud, e.name AS env, e.id AS env_id, e.cloud_auth, e.variables_sealed, v.files, o.slug
+    SELECT r.id, r.kind, r.org_id, r.phase, r.plan_sealed, r.plan_sha256, r.status, p.name AS project, p.cloud, e.name AS env, e.id AS env_id, e.cloud_auth, e.variables_sealed, r.agent_pool_id AS run_pool, e.agent_pool_id AS env_pool, v.files, o.slug
     FROM runs r JOIN projects p ON p.id = r.project_id JOIN environments e ON e.id = r.environment_id
     JOIN design_versions v ON v.id = r.version_id JOIN orgs o ON o.id = r.org_id WHERE r.id = $1`, [runId])).rows[0];
   let plan: Job['plan'];
@@ -28,14 +29,27 @@ export async function buildJob(tx: Tx, runId: string): Promise<Job> {
   // Plan, drift and the plan phase of an apply run customer code before anyone approved anything, so
   // they get the read-only identity only. The write identity is handed out in the apply phase alone.
   const phase: 'plan' | 'apply' = r.phase === 'apply' && ['apply', 'destroy'].includes(r.kind) ? 'apply' : 'plan';
+  // Managed runs (Bunyaad's runners) get cloud access only through the phase-bound OIDC identity, so the
+  // project may not bring its own long-lived credentials. Self-hosted agents use the customer's own.
+  // Managed when either the run (which decides who claims it) or its environment uses Bunyaad's runners:
+  // an environment switched to a self-hosted pool after the run was queued must not skip the checks.
+  const managed = !r.run_pool || !r.env_pool;
+  const vars = readVars(r.org_id, r.variables_sealed);
+  if (managed && ['apply', 'destroy'].includes(r.kind) && !managedApplyAllowed())
+    throw new HttpError(409, 'managed_apply_disabled', 'Applies on Bunyaad\'s runners are turned off on this server until cloud identities are verified. Use a self-hosted runner.');
+  if (managed) {
+    if (['oci', 'do'].includes(r.cloud)) throw new HttpError(409, 'unsupported_managed', 'Oracle Cloud and DigitalOcean projects need a self-hosted runner');
+    const bad = credentialProblems(r.files ?? {}, vars);
+    if (bad.length) throw new HttpError(409, 'static_credentials', `Managed runs use only Bunyaad's short-lived cloud identity. Remove: ${bad.slice(0, 5).join('; ')}${bad.length > 5 ? ` (+${bad.length - 5} more)` : ''}`);
+  }
   const sel = identityFor(r.cloud_auth ?? {}, phase);
   if ('error' in sel) throw new HttpError(409, 'identity_unsafe', sel.error);
   const auth = sel.auth;
   const audience = auth.gcp_workload_provider ? `//iam.googleapis.com/${auth.gcp_workload_provider}` : AUDIENCE[r.cloud] ?? 'bunyaad';
   const wantsOidc = Boolean(auth.aws_role_arn || auth.azure_client_id || auth.gcp_service_account || auth.gcp_workload_provider);
   return {
-    run_id: r.id, kind: r.kind, cloud: r.cloud, files: r.files, cloud_auth: auth, environment: r.env, phase: r.phase, plan,
-    variables: Object.fromEntries(Object.entries(readVars(r.org_id, r.variables_sealed)).map(([k, x]) => [k, x])),
+    run_id: r.id, kind: r.kind, cloud: r.cloud, files: r.files, cloud_auth: auth, environment: r.env, phase: r.phase, plan, managed,
+    variables: Object.fromEntries(Object.entries(vars).map(([k, x]) => [k, x])),
     backend: { address: `${config.publicUrl}/api/state/${r.env_id}`, password: await stateToken(r.org_id, r.env_id, r.id, config.runner.timeoutMin + 10) },
     oidc: wantsOidc ? { audience, token: await runIdentityToken({ orgSlug: r.slug, project: r.project, env: r.env, kind: r.kind, phase, runId: r.id, audience }) } : undefined,
   };
@@ -147,18 +161,28 @@ export async function loadJob(orgId: string, runId: string): Promise<Job> {
       return job;
     });
   } catch (e) {
-    if (e instanceof HttpError && ['plan_invalid', 'identity_unsafe'].includes(e.code)) await failPlan(orgId, runId, e.message);
+    if (e instanceof HttpError && ['plan_invalid', 'identity_unsafe', 'static_credentials', 'unsupported_managed', 'managed_apply_disabled'].includes(e.code)) await failPlan(orgId, runId, e.message);
     throw e;
   }
 }
 
 /** Pick the cloud identity a phase may use. Never falls back to the write identity for plan.
  *  Returns the auth for that phase only (the other phase's role is not even in the job). */
+/** Managed apply/destroy (Bunyaad's runners changing a customer's cloud) stays off in production until the
+ *  cloud identities and the runner have been verified in real accounts (docs/LAUNCH.md S2, S3). Operators turn
+ *  it on deliberately with MANAGED_APPLY=enabled-after-verification. Plans, drift checks and self-hosted runners
+ *  are not affected. */
+export function managedApplyAllowed(env = process.env): boolean {
+  return env.NODE_ENV !== 'production' || env.MANAGED_APPLY === 'enabled-after-verification';
+}
+
 export function identityFor(a: Record<string, string>, phase: 'plan' | 'apply'): { auth: Record<string, string> } | { error: string } {
   const write = Boolean(a.aws_role_arn || a.azure_client_id || a.gcp_service_account);
   const read = Boolean(a.aws_plan_role_arn || a.azure_plan_client_id || a.gcp_plan_service_account);
   if (!write && !read) return { auth: {} };                         // no cloud identity configured: runs get none
   if (phase === 'apply') {
+    // an environment set up for managed OIDC needs its own apply identity; the plan identity never applies
+    if (!write) return { error: 'This environment has a read-only plan identity but no apply identity. Add the apply role in Deploy settings.' };
     const { aws_plan_role_arn, azure_plan_client_id, gcp_plan_service_account, ...w } = a;
     return { auth: w };
   }

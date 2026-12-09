@@ -10,8 +10,11 @@ PartOf=docker.service
 Type=oneshot
 RemainAfterExit=yes
 EnvironmentFile=-/etc/default/bunyaad-runner-firewall
+# Install or replace (make-before-break: never a moment without a complete policy).
 ExecStart=/opt/bunyaad/scripts/runner-firewall.sh ${JOBS} ${SUBNET} ${BRIDGE} ${API_IP} ${API_PORT}
-ExecStop=/opt/bunyaad/scripts/runner-firewall.sh --remove
+ExecReload=/opt/bunyaad/scripts/runner-firewall.sh ${JOBS} ${SUBNET} ${BRIDGE} ${API_IP} ${API_PORT}
+# Deliberately no ExecStop: stopping or restarting this unit (or Docker) must never remove the rules while
+# job containers can still run. To remove them: runner-firewall.sh --remove (refused while jobs run).
 
 [Install]
 WantedBy=multi-user.target docker.service

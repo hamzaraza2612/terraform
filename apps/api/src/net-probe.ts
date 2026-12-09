@@ -49,21 +49,24 @@ export const BLOCKED = [
   ['private-192', '192.168.255.1', 443], ['cgnat', '100.64.255.1', 443],
 ] as const;
 
-export async function probe(apiHost: string, apiPort: number, peer?: string) {
+/** failFast (used by the job agent): check the peer job first and stop at the first gap. */
+export async function probe(apiHost: string, apiPort: number, peer?: string, opts: { failFast?: boolean } = {}) {
   const gw = gateway();
   const results: Record<string, string> = {};
   // The kernel rate-limits ICMP errors per destination, so probe one target at a time and retry a target
   // that timed out: with the policy, a retry gets the "prohibited" answer; without it, it times out again.
-  const targets: [string, string | null, number][] = [...BLOCKED.map(([n, h, p]) => [n, h, p] as [string, string, number]), ['host', gw, 2375],
-    ['peer-job', peer && peer !== 'none' ? peer : null, 7070], ['api-other-port', apiHost, 22]];
+  const peerT: [string, string | null, number] = ['peer-job', peer && peer !== 'none' ? peer : null, 7070];
+  const rest: [string, string | null, number][] = [...BLOCKED.map(([n, h, p]) => [n, h, p] as [string, string, number]), ['host', gw, 2375], ['api-other-port', apiHost, 22]];
+  const targets = opts.failFast ? [peerT, ...rest] : [...rest.slice(0, -1), peerT, rest.at(-1)!];
   for (const [name, host, port] of targets) {
-    let r = host ? 'timeout' : 'no-gateway';
+    let r = host ? 'timeout' : (name === 'peer-job' ? 'no-peer' : 'no-gateway');
     for (let i = 0; host && i < 4; i++) {
       r = await tryConnect(host, port, 1500);
       if (r !== 'timeout') break;
       await new Promise(res => setTimeout(res, 1100));
     }
     results[name] = r;
+    if (opts.failFast && r !== 'EHOSTUNREACH') return { ok: false, results, problems: [`${name}: ${r} (expected blocked by policy)`] };
   }
   results.api = await tryConnect(apiHost, apiPort);
   const problems = [

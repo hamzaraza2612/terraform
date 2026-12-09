@@ -4,6 +4,7 @@ import { withOrg } from '../db.js';
 import { newToken, seal, unseal } from '../crypto.js';
 import { HttpError, requireOrg } from '../auth.js';
 import { audit } from '../audit.js';
+import { credentialVariable } from '../credential-guard.js';
 import { has, LimitError, planOf } from '../plans.js';
 
 const Cloud = z.enum(['aws', 'azure', 'gcp', 'oci', 'do']);
@@ -195,12 +196,16 @@ export default async function routes(app: FastifyInstance) {
         aws_plan_role_arn: z.string().regex(/^arn:aws[a-z-]*:iam::\d{12}:role\/[\w+=,.@\/-]+$/).optional(),
         azure_plan_client_id: z.string().uuid().optional(),
         gcp_plan_service_account: z.string().email().optional(),
-      }).strict().refine(a => !(a.aws_plan_role_arn && a.aws_plan_role_arn === a.aws_role_arn) && !(a.azure_plan_client_id && a.azure_plan_client_id === a.azure_client_id)
-        && !(a.gcp_plan_service_account && a.gcp_plan_service_account === a.gcp_service_account), 'The plan identity must be a different, read-only identity').optional(),
+      }).strict().superRefine((a, ctx) => { for (const m of cloudAuthProblems(a)) ctx.addIssue({ code: 'custom', message: m }); }).optional(),
       agent_pool_id: Uuid.nullable().optional(),
       drift_hours: z.number().int().min(1).max(24 * 7).nullable().optional(),
     }).parse(req.body);
     return withOrg(o.id, async tx => {
+      if (b.cloud_auth && Object.keys(b.cloud_auth).length) {
+        const cloud = (await tx.query('SELECT cloud FROM projects WHERE id = $1', [id])).rows[0]?.cloud;
+        const other = Object.keys(b.cloud_auth).filter(k => !k.startsWith(`${cloud}_`));
+        if (other.length) throw new HttpError(400, 'bad_identity', `This is a ${cloud} project; remove ${other.join(', ')}`);
+      }
       const plan = (await tx.query('SELECT plan FROM orgs')).rows[0].plan;
       if (b.drift_hours && !has(plan, 'drift')) throw new LimitError('feature', 'Drift detection needs the Business plan');
       if (b.agent_pool_id && !has(plan, 'agents')) throw new LimitError('feature', 'Self-hosted runners need the Business plan');
@@ -223,6 +228,25 @@ export default async function routes(app: FastifyInstance) {
 }
 
 export type Vars = Record<string, { value: string; sensitive: boolean }>;
+
+/** A managed environment's identities must be complete pairs: a read-only plan identity and a separate apply
+ *  identity, plus whatever that cloud needs to use them (Azure tenant and subscription, GCP provider). */
+export function cloudAuthProblems(a: Record<string, string | undefined>): string[] {
+  const out: string[] = [];
+  const pairs: [string, string, string][] = [['aws', 'aws_plan_role_arn', 'aws_role_arn'], ['azure', 'azure_plan_client_id', 'azure_client_id'], ['gcp', 'gcp_plan_service_account', 'gcp_service_account']];
+  for (const [cloud, plan, write] of pairs) {
+    if (a[plan] && !a[write]) out.push(`${cloud}: a plan identity needs an apply identity too (${write})`);
+    if (a[write] && !a[plan]) out.push(`${cloud}: add a read-only plan identity (${plan}); plans never use the apply identity`);
+    if (a[plan] && a[plan] === a[write]) out.push(`${cloud}: the plan identity must be a different, read-only identity`);
+  }
+  if ((a.azure_client_id || a.azure_plan_client_id) && !(a.azure_tenant_id && a.azure_subscription_id)) out.push('azure: tenant ID and subscription ID are required');
+  if ((a.azure_tenant_id || a.azure_subscription_id) && !(a.azure_client_id || a.azure_plan_client_id)) out.push('azure: tenant and subscription need client IDs');
+  if ((a.gcp_service_account || a.gcp_plan_service_account) && !a.gcp_workload_provider) out.push('gcp: the workload identity provider is required');
+  if (a.gcp_workload_provider && !(a.gcp_service_account || a.gcp_plan_service_account)) out.push('gcp: the workload identity provider needs service accounts');
+  for (const k of ['gcp_service_account', 'gcp_plan_service_account'])
+    if (a[k] && !/^[a-z][a-z0-9-]{4,28}[a-z0-9]@[a-z][a-z0-9-]{4,28}[a-z0-9]\.iam\.gserviceaccount\.com$/.test(a[k]!)) out.push(`gcp: ${k} must be a service account email (name@project.iam.gserviceaccount.com)`);
+  return out;
+}
 export function readVars(orgId: string, sealed: Buffer | null): Vars {
   return sealed ? JSON.parse(unseal(orgId, sealed).toString()) : {};
 }
@@ -245,8 +269,12 @@ export async function variableRoutes(app: FastifyInstance) {
     const envId = Uuid.parse((req.params as any).envId), name = VarName.parse((req.params as any).name);
     const b = z.object({ value: z.string().max(32768), sensitive: z.boolean().default(false) }).parse(req.body);
     return withOrg(o.id, async tx => {
-      const e = (await tx.query('SELECT variables_sealed FROM environments WHERE id = $1 AND project_id = $2 FOR UPDATE', [envId, projectParam(req)])).rows[0];
+      const e = (await tx.query('SELECT variables_sealed, agent_pool_id FROM environments WHERE id = $1 AND project_id = $2 FOR UPDATE', [envId, projectParam(req)])).rows[0];
       if (!e) throw new HttpError(404, 'not_found', 'Environment not found');
+      // Managed runs reach the cloud only through Bunyaad's phase-bound identity. A key stored here would let
+      // code use it during plan, before anyone approved anything. (Self-hosted runners use your own credentials.)
+      const cred = e.agent_pool_id ? null : credentialVariable(name, b.value);
+      if (cred) throw new HttpError(400, 'static_credentials', `${cred}. Managed runs use Bunyaad's short-lived cloud identity (Deploy settings), never stored keys. To use your own credentials, use a self-hosted runner.`);
       const v = readVars(o.id, e.variables_sealed);
       v[name] = { value: b.value, sensitive: b.sensitive };
       await tx.query('UPDATE environments SET variables_sealed = $2 WHERE id = $1', [envId, seal(o.id, JSON.stringify(v))]);

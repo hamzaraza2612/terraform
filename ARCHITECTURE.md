@@ -33,11 +33,42 @@ job container per run (OpenTofu)       worker
 | `local` | Inside the worker | Everything. Tests and development only; production refuses it |
 
 The orchestrator (`runner-orchestrator.ts`) holds `RUNNER_POOL_SECRET` and the Docker socket and runs no customer code.
-- **Before every claim** (cached for `POLICY_RECHECK_SEC`, default 60 s), it runs `net-probe.ts` in a throwaway container on the job network. It first starts a peer listener container on the same network. The policy must answer "administratively prohibited" for metadata, private ranges, the host, the peer job and any other API port; the API port must be reachable; DNS must resolve; and IPv6 must have no global address or default route. Otherwise nothing is claimed (fail closed). `scripts/install-runner-firewall.sh` installs the policy as a systemd unit that runs after Docker.
-- **Firewall chain** (`BUNYAAD-JOBS`, hooked from `DOCKER-USER` for traffic from and to the job range): established → accept; job → `API_IP:API_PORT` tcp → accept; job → job subnet → reject; anything → job range → reject; job → 169.254/16, 10/8, 172.16/12, 192.168/16, 100.64/10 → reject; otherwise return (public internet). INPUT from the bridge is rejected; ip6tables rejects the bridge. The script refuses to run without `br_netfilter`. Any policy change that lets a job reach another job, or unhooks the chain, makes the canary fail and claims stop.
+- **Sentinel.** A long-lived listener container on the job network (`bny-sentinel-*`) stands in for another customer's job; every check must find it blocked.
+- **Before claiming** (a result is reused for at most `POLICY_RECHECK_SEC`, default 15 s), it runs `net-probe.ts` in a throwaway container on the job network.
+- **Watchdog.** Every `POLICY_WATCH_SEC` (default 15 s) it checks again. On a gap it stops claiming and kills every job container; their runs fail with "the job network policy was lost".
+- **The canary's targets.** The policy must answer "administratively prohibited" for metadata, private ranges, the host, the peer job and any other API port; the API port must be reachable; DNS must resolve; and IPv6 must have no global address or default route. Otherwise nothing is claimed (fail closed). `scripts/install-runner-firewall.sh` installs the policy as a systemd unit that runs after Docker.
+- **Firewall chain** (`BNY-JOBS-<generation>`, hooked first in `DOCKER-USER` for traffic from and to the job range), in this order:
+  1. job → `API_IP:API_PORT` tcp → accept;
+  2. API replies (established) → accept;
+  3. job → job subnet → reject (**any state**);
+  4. job subnet → job → reject (any state);
+  5. job → 169.254/16, 10/8, 172.16/12, 192.168/16, 100.64/10 → reject (any state);
+  6. → job established/related → accept (internet replies);
+  7. → job → reject;
+  8. return.
+
+  Because job-to-job and job-to-private come before any "established" acceptance, a flow that existed before the policy is cut. INPUT from the job range is rejected in any state, and ip6tables rejects the bridge. The script refuses to run without `br_netfilter`.
+- **Lifecycle.** A replacement builds the new generation, hooks it in front, verifies it and only then removes the old one, so there is no unprotected moment; a half-built generation is rolled back. The systemd unit has no `ExecStop`. `--remove` is refused while job containers exist (or Docker can't be asked); `--remove --stop-jobs` kills them first.
 - **For each run** it starts one container: `docker run -i --init`, with the token written to stdin (not in argv, not in the env). The container runs `--user 0:0 --cap-drop ALL --cap-add CHOWN,SETUID,SETGID,KILL --security-opt no-new-privileges --read-only`, a tmpfs `/tmp` (exec), pids/memory/cpu limits, `--rm`, and the job network.
 
+**The job checks the policy itself.** With `BUNYAAD_NET_POLICY=enforce` and the sentinel's IP set by the orchestrator, the agent probes from inside its own network namespace before any customer code starts (fail fast: peer first). It probes again every `JOB_POLICY_WATCH_SEC` (default 10 s) while OpenTofu runs. On a gap it kills every customer process, marks the run tainted (no further command, no plan upload) and reports "the job network policy was lost". So no cached result, the orchestrator's included, can authorize customer code.
+
 **Inside a job container there are two users.** The **agent** (`runner-task.ts`, root with those four capabilities) alone holds the run token and calls the runner control API (job, logs, plan, finish). **OpenTofu, providers and provisioners** run as uid 1000 in their own process group. They can't read the agent's `/proc` entries, memory or stdin, and they can't signal it; every uid-1000 process is killed after each OpenTofu command. After each command the agent kills and reaps uid 1000 processes until `/proc` shows none (5 s); if any survive, the run fails and no customer file is read or cleaned up. Files customer code wrote (the plan) are opened once with `O_NOFOLLOW|O_NONBLOCK`, then checked on the fd: regular file, one link, owned by uid 1000, within the size limit, and read through that fd (no path is reused). Customer code can read only what OpenTofu itself needs: the state token, the OIDC token file and variables, all scoped to this run's environment, and none of them accepted by the runner control API.
+
+### Managed runs: no credentials but Bunyaad's
+`credential-guard.ts` refuses managed runs (`static_credentials`), when they are requested and again when they are claimed, if:
+- a variable's name or value is a cloud credential;
+- a provider block (HCL, comment-, string- and heredoc-aware; or `.tf.json`) sets static keys, a profile, credential files, another client identity or role chaining;
+- a file holds a credential value or is a credential/CLI config file.
+
+Saving such a variable in a managed environment is refused too. OpenTofu runs with no ambient credentials:
+- `HOME` is an empty `.bunyaad/home`;
+- AWS shared files point to `/dev/null`;
+- Azure CLI and MSI are off;
+- instance metadata is disabled;
+- the CLI config is `/dev/null`.
+
+Self-hosted agent pools are not checked: they use the customer's own credentials, and the UI says so. Plan-phase code can still download a credential at run time; that limit is documented, not hidden (`docs/CLOUD_IDENTITY.md`).
 
 ### Cloud identity per phase
 Each environment has a write (deploy) identity and a separate read-only plan identity (AWS role ARN, Azure client ID, GCP service account). The OIDC token subject is `org:<slug>:project:<p>:env:<e>:phase:<plan|apply>` with a `phase` claim. Plan jobs get only the read identity and a `phase:plan` token; apply jobs (after approval of the exact plan) get the write identity and a `phase:apply` token. If a write identity exists without a plan identity, plans fail with `identity_unsafe`: there is no fallback to the write identity. OCI and DigitalOcean have no managed split and are refused (use an agent). Trust policies: `docs/CLOUD_IDENTITY.md`.
