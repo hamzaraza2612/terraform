@@ -1285,3 +1285,12 @@ test('production: managed apply/destroy stays off until verified; plans and self
   assert.equal(run.status, 'failed'); assert.match(run.summary.error, /turned off/);
   await ownerPool.query(`UPDATE runs SET status = 'canceled' WHERE status IN ('queued','running')`);
 });
+
+test('job agent: the state backend uses the API address the job was given, not the public URL', async () => {
+  const { stateAddressFor } = await import('../src/runner-task.js');
+  const id = '09d1bdcd-04a1-4cf1-a901-363743e9d1e4';
+  assert.equal(stateAddressFor(`http://localhost:8080/api/state/${id}`, 'http://api:8080'), `http://api:8080/api/state/${id}`);
+  assert.equal(stateAddressFor(`https://app.example.com/api/state/${id}`, 'http://172.29.0.2:8080/'), `http://172.29.0.2:8080/api/state/${id}`);
+  assert.throws(() => stateAddressFor('https://evil.example/elsewhere', 'http://api:8080'));
+  assert.throws(() => stateAddressFor(`https://x/api/state/${id}?u=evil`, 'http://api:8080'));
+});

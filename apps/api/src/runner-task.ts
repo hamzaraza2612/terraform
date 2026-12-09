@@ -10,6 +10,13 @@ import { fileURLToPath } from 'node:url';
 import { execute, reapAll, type ExecOptions } from './runner/execute.js';
 import { probe } from './net-probe.js';
 
+/** The state backend address as this agent must use it: the server's path on the agent's own API base. */
+export function stateAddressFor(address: string, apiBase: string): string {
+  const b = new URL(address);
+  if (!/^\/api\/state\/[0-9a-f-]{36}$/.test(b.pathname) || b.search || b.hash) throw new Error('unexpected state address');
+  return new URL(b.pathname, apiBase.replace(/\/?$/, '/')).toString();
+}
+
 /** Exit code of a job stopped because the network policy was missing or lost. */
 export const POLICY_EXIT = 86;
 const CUSTOMER = { uid: Number(process.env.JOB_UID ?? 1000), gid: Number(process.env.JOB_GID ?? 1000) };
@@ -50,6 +57,9 @@ export async function runWithToken(baseUrl: string, token: string,
     if (!p.ok) return fail('job network policy not in place', [`The job network policy is not in place (${p.problems.join('; ')}). No customer code was started.`]);
   }
   const { job } = await r.json() as any;
+  // The server writes the state address with its public URL; a job reaches the API only at the address it was
+  // given (in Compose the internal http://api:8080, the one address the job firewall allows). Keep the path.
+  if (job?.backend?.address) job.backend.address = stateAddressFor(job.backend.address, url);
   let buf: string[] = [];
   const flush = async () => { const b = buf; buf = []; if (b.length) await call('/api/runner/logs', { lines: b }); };
   const t = setInterval(() => flush().catch(() => {}), 1000);
