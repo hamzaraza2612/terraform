@@ -77,6 +77,6 @@ Each status is backed by the evidence listed next to it.
 | Billing | Paddle checkout, portal, webhooks | Credentials | Verified with signed test events |
 | Modules | Private module registry | UI only | Hidden in the SaaS; roadmap |
 | Public site | Home, features, pricing, docs, security pages | Missing | Visitors see only sign-in |
-| Ops | Docker Compose (db, api, worker, orchestrator) | Verified (one host) | Built and run on a real Docker host (BUILD_STATUS); no automatic backup job |
+| Ops | Docker Compose (db, api, worker, orchestrator) | Verified (CI host) | tests/compose_smoke.py in CI: every image built, stack used end to end, restart and backup/restore (42 checks); no automatic backup job |
 | Ops | AWS deploy via GitHub Actions | Credentials | Repo variables are not set; deploy now skips and lists them |
 | Ops | Legal pages | Not prod-ready | Placeholders for company name, address, email |
