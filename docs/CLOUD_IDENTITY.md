@@ -110,5 +110,5 @@ To run them, use a self-hosted runner pool in your own network with your own cre
   - AWS: the two-role trust, `ReadOnlyAccess` blocking writes, and the provider using web identity with shared files disabled;
   - Azure: federated credentials with exact subjects, and `Reader` blocking writes;
   - GCP: the workload identity pool and attribute conditions, and `roles/viewer` blocking writes.
-  
+
   None of these have been exercised against real cloud accounts. The trust semantics are emulated locally only. Do this in test accounts, with read-only checks, before relying on it.
