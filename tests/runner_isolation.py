@@ -426,8 +426,9 @@ echo "XRUN open=$open api=$api api22=$api22 dnsapi=$dnsapi dnspub=$dnspub regist
         ok(f"policy lost [{label}]: two jobs are running first", up, (F["get"](rf)["run"]["status"], G["get"](rg)["run"]["status"], jobs_left()))
         t0 = time.time(); breaker()
         took, st = gone_and_failed((F, rf), (G, rg))
+        # a job whose agent was still in its start-up check reports "not in place": also stopped, no customer code
         ok(f"policy lost [{label}]: both running jobs are stopped and failed (took {took and round(took, 1)} s)",
-           took is not None and all("network policy was lost" in (x.get("summary") or {}).get("error", "") for x in st), [(x["status"], x.get("summary")) for x in st])
+           took is not None and all(re.search(r"network policy (was lost|not in place)", (x.get("summary") or {}).get("error", "")) for x in st), [(x["status"], x.get("summary")) for x in st])
         # (staging: the killed apply's dev state lock is released by the worker's reaper, which this test does not run)
         rn = F["new_run"]("plan", "staging")
         s_new = wait(F, rn, {"running", "succeeded", "failed"}, 20)
