@@ -7,8 +7,11 @@
 // The token arrives on stdin (compose) or in the environment (ECS); both are readable only by root.
 import { readSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { execute, type ExecOptions } from './runner/execute.js';
+import { execute, reapAll, type ExecOptions } from './runner/execute.js';
+import { probe } from './net-probe.js';
 
+/** Exit code of a job stopped because the network policy was missing or lost. */
+export const POLICY_EXIT = 86;
 const CUSTOMER = { uid: Number(process.env.JOB_UID ?? 1000), gid: Number(process.env.JOB_GID ?? 1000) };
 
 /** Read the run token: environment first, otherwise the first line of stdin. */
@@ -31,6 +34,21 @@ export async function runWithToken(baseUrl: string, token: string,
     headers: { authorization: `Bearer ${token}`, ...(body ? { 'content-type': 'application/json' } : {}) }, body: body ? JSON.stringify(body) : undefined });
   const r = await call('/api/runner/job');
   if (!r.ok) throw new Error(`could not fetch job: ${r.status}`);
+  // Network policy, checked from inside this very job (compose jobs; the orchestrator sets the variables).
+  // Nothing of the customer's runs until it holds, and it is re-checked while customer code runs: if it is
+  // lost, every customer process is killed and the run fails. A stale result elsewhere can't authorize this job.
+  const policy = process.env.BUNYAAD_NET_POLICY === 'enforce';
+  const api = new URL(url), apiPort = Number(api.port || (api.protocol === 'https:' ? 443 : 80)), peer = process.env.BUNYAAD_PEER ?? 'none';
+  // With the policy gone the API may be unreachable too: then the exit code (POLICY_EXIT) tells the orchestrator.
+  const fail = async (error: string, lines: string[]) => {
+    await call('/api/runner/logs', { lines }).catch(() => {});
+    await call('/api/runner/finish', { ok: false, exitCode: 1, summary: { add: 0, change: 0, destroy: 0, error } }).catch(() => {});
+    return { ok: false, exitCode: POLICY_EXIT, summary: { add: 0, change: 0, destroy: 0, error } };
+  };
+  if (policy) {
+    const p = await probe(api.hostname, apiPort, peer, { failFast: true });
+    if (!p.ok) return fail('job network policy not in place', [`The job network policy is not in place (${p.problems.join('; ')}). No customer code was started.`]);
+  }
   const { job } = await r.json() as any;
   let buf: string[] = [];
   const flush = async () => { const b = buf; buf = []; if (b.length) await call('/api/runner/logs', { lines: b }); };
@@ -38,17 +56,27 @@ export async function runWithToken(baseUrl: string, token: string,
   const o: ExecOptions = { mode: 'local', image: '', tofuBin: opts.tofuBin ?? process.env.TOFU_BIN ?? 'tofu',
     workRoot: opts.workRoot ?? '/tmp/run', timeoutMin: opts.timeoutMin ?? Number(process.env.RUN_TIMEOUT_MIN ?? 60),
     ...(root && !opts.allowSameUid ? { runAs: CUSTOMER } : {}), reapAll: Boolean(opts.inJobContainer && root) };
+  let lost: string[] | null = null, checking = false;
+  const watch = policy ? setInterval(async () => {
+    if (checking || lost) return; checking = true;
+    try {
+      const p = await probe(api.hostname, apiPort, peer, { failFast: true });
+      if (!p.ok) { lost = p.problems; o.tainted = true; reapAll(); }
+    } finally { checking = false; }
+  }, Number(process.env.JOB_POLICY_WATCH_SEC ?? 10) * 1000) : null;
   try {
     const res = await execute(job, o, l => { buf.push(l); });
+    if (watch) clearInterval(watch);
     clearInterval(t); await flush();
+    if (lost) return fail('stopped: the job network policy was lost', [`The job network policy was lost while the run was going (${(lost as string[]).join('; ')}). Every customer process was stopped; nothing more was uploaded.`]);
     if (res.plan) await call('/api/runner/plan', { plan: res.plan.toString('base64') });
     else await call('/api/runner/finish', res);
     return res;
-  } finally { clearInterval(t); }
+  } finally { clearInterval(t); if (watch) clearInterval(watch); }
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   const token = readToken();
   runWithToken(process.env.BUNYAAD_URL ?? '', token, { inJobContainer: process.env.JOB_CONTAINER === '1' })
-    .then(res => process.exit(res.ok ? 0 : 1)).catch(e => { console.error(String(e)); process.exit(1); });
+    .then(res => process.exit(res.ok ? 0 : res.exitCode === POLICY_EXIT ? POLICY_EXIT : 1)).catch(e => { console.error(String(e)); process.exit(1); });
 }
