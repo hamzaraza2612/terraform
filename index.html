@@ -2089,7 +2089,7 @@ function vmRender() {
   if (w.done) {
     const os = AWS_OS[w.os];
     box.innerHTML = `<div class="mb"><div class="vm-ok"><b>${esc(w.name)} is on your board</b><p class="muted">Nothing is created in AWS yet. That happens when you deploy.</p></div>
-      <ol class="vm-next"><li><b>Save</b> the design (Ctrl S).</li><li><b>Deploy</b>: open the Deploy tab, run a <b>plan</b> and check what will be created, then apply.</li>
+      <ol class="vm-next"><li><b>Save</b> the design (Ctrl S).</li><li><b>Deploy</b>: open the ${CLOUD.on ? 'Deploy' : 'Changes'} tab, run a <b>plan</b> and check what will be created, then apply.</li>
       <li><b>Log in</b>: after the apply, the outputs show the public IP and ${w.pub ? (vmWin(w) ? 'how to connect with Remote Desktop' : `the command, for example <span class="mono">ssh ${os[3]}@203.0.113.25</span>`) : 'the private IP'}.</li></ol>
       <div class="vm-foot"><span></span><button class="btn pri" data-vm="close">Done</button></div></div>`;
     return;
