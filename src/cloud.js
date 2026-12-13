@@ -100,7 +100,7 @@ async function openProject(id, quiet, page) {
     CLOUD.project = r.project; CLOUD.envs = r.environments; CLOUD.runs = []; CLOUD.run = null; CLOUD.vars = null; CLOUD.runsLoaded = false; CLOUD.prUrl = null; CLOUD.versions = null; CLOUD.audit = null;
     const g = r.latest?.graph;
     Object.assign(S.proj, PROJ_BLANK); S.env = 'dev';
-    if (g && g.nodes) { S.cloud = g.cloud || r.project.cloud; S.nodes = g.nodes; S.seq = Math.max(1, g.seq || 1); if (g.region) S.region[S.cloud] = g.region; if (g.proj) Object.assign(S.proj, g.proj); }
+    if (g && g.nodes) { S.cloud = g.cloud || r.project.cloud; S.nodes = g.nodes; upgradeNodes(); S.seq = Math.max(1, g.seq || 1); if (g.region) S.region[S.cloud] = g.region; if (g.proj) Object.assign(S.proj, g.proj); }
     else { S.cloud = r.project.cloud; S.nodes = []; S.region[S.cloud] = r.project.region; }
     S.proj.name = r.project.name; S.sel = null; S.hist = [];
     CLOUD.version = r.latest?.version || 0;

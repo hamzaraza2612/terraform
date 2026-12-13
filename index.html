@@ -255,7 +255,7 @@ textarea.inp{min-height:180px;font:13px/1.6 ui-monospace,SFMono-Regular,Menlo,Co
 .stats{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end;margin-left:auto}
 .stat{background:var(--bg);border:1px solid var(--line);border-radius:9px;padding:5px 10px;font-size:13px;display:flex;gap:6px;align-items:center;box-shadow:var(--sh)}
 .stat b{font-variant-numeric:tabular-nums}
-.emptyb{position:absolute;inset:0;display:grid;place-items:center;text-align:center;color:var(--mute);pointer-events:none;padding:20px;z-index:1}.emptyb>div{max-width:420px;line-height:1.6}.emptyb b{color:var(--ink);font-size:15px}
+.emptyb{position:absolute;inset:0;display:grid;place-items:center;text-align:center;color:var(--mute);pointer-events:none;padding:20px;z-index:1}.emptyb>div{max-width:420px;line-height:1.6}.emptyb b{color:var(--ink);font-size:15px}.emptyb button{pointer-events:auto}
 .drawer{border-top:1px solid var(--line);background:var(--bg);display:flex;flex-direction:column;height:300px}
 .drawer.min{height:42px}
 .dhead{display:flex;align-items:center;gap:4px;padding:0 10px;border-bottom:1px solid var(--line);min-height:41px;overflow-x:auto;overflow-y:hidden;scrollbar-width:thin}
@@ -295,6 +295,19 @@ pre.mini{margin:0;font:12px/1.6 ui-monospace,SFMono-Regular,Menlo,Consolas,monos
 <style>
 .modal{position:fixed;inset:0;background:color-mix(in srgb,#000 38%,transparent);display:grid;place-items:center;padding:16px;z-index:30}
 .modal[hidden]{display:none}
+.mbox.wide{width:min(720px,100%)}
+.vm-steps{display:flex;gap:6px;list-style:none;margin:0 0 16px;padding:0;flex-wrap:wrap}.vm-steps li{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--mute);padding:4px 10px 4px 4px;border-radius:99px;background:var(--bg2,transparent);border:1px solid var(--line)}
+.vm-steps li span{display:grid;place-items:center;width:20px;height:20px;border-radius:50%;background:var(--line);font-size:11.5px;font-weight:600}.vm-steps li.on{color:var(--ink);border-color:var(--acc)}.vm-steps li.on span{background:var(--acc);color:#fff}.vm-steps li.d span{background:var(--ok);color:#fff}
+.vm-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.vm-c{position:relative}.vm-c input{position:absolute;opacity:0}.vm-c span{display:flex;flex-direction:column;gap:3px;height:100%;border:1px solid var(--line);border-radius:10px;padding:10px 12px;cursor:pointer}
+.vm-c span small{color:var(--mute);font-size:12.5px}.vm-c input:checked+span{border-color:var(--acc);background:var(--accs);box-shadow:0 0 0 1px var(--acc)}.vm-c input:focus-visible+span{outline:2px solid var(--acc);outline-offset:2px}
+.vm-note{font-size:13px;color:var(--mute);border:1px dashed var(--line);border-radius:10px;padding:10px 12px}.vm-err{color:var(--crit);font-size:13px;margin:10px 0 0}
+.vm-foot{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:16px;padding-top:14px;border-top:1px solid var(--line)}
+.vm-chk{display:flex;gap:8px;align-items:flex-start;font-size:13.5px;margin:4px 0 8px}.vm-help{font-size:13px;margin-top:6px}.vm-help summary{cursor:pointer;color:var(--acc)}.vm-help pre{background:var(--bg2,rgba(127,127,127,.08));border:1px solid var(--line);border-radius:8px;padding:8px 10px;margin:6px 0;white-space:pre-wrap}
+.vm-sum{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.vm-sum>div{border:1px solid var(--line);border-radius:10px;padding:10px 12px;display:flex;flex-direction:column;gap:2px}.vm-sum b{font-size:20px}.vm-sum small{color:var(--mute);font-size:12px}
+.vm-list{display:grid;gap:6px}.vm-list>div{display:grid;grid-template-columns:130px minmax(0,1fr);column-gap:10px;border-bottom:1px solid var(--line);padding:6px 0}.vm-list span{font-size:12.5px}.vm-list small{grid-column:2;color:var(--mute);font-size:12.5px}
+.vm-ok{border:1px solid var(--ok);border-radius:10px;padding:12px 14px;margin-bottom:12px}.vm-ok b{font-size:16px}.vm-ok p{margin:4px 0 0}.vm-next{padding-left:20px;line-height:1.7;font-size:14px}
+.lstart{display:flex;flex-direction:column;align-items:flex-start;gap:2px;width:calc(100% - 28px);margin:12px 14px 0;padding:10px 12px;border:1px solid var(--acc);background:var(--accs);border-radius:10px;font:inherit;color:inherit;cursor:pointer;text-align:left}.lstart small{color:var(--mute);font-size:12px}
+@media(max-width:700px){.vm-grid,.vm-sum{grid-template-columns:minmax(0,1fr)}}
 .mbox{width:min(560px,100%);max-height:88vh;overflow:auto;background:var(--bg);border:1px solid var(--line);border-radius:14px;box-shadow:0 24px 70px rgba(0,0,0,.25)}
 .mh{display:flex;align-items:center;justify-content:space-between;padding:16px 18px;border-bottom:1px solid var(--line)}
 .mh h2{margin:0;font-size:16px}
@@ -440,7 +453,7 @@ const CAT_RAW={
 aws:[
 'aws_vpc|VPC|net|vpc|cidr_block:s=10.0.0.0/16;enable_dns_hostnames:b=true;tags.Name:s=@',
 'aws_subnet|Subnet|net|subnet|vpc_id:r!(aws_vpc);cidr_block:s=10.0.{n}.0/24;availability_zone:s=us-east-1{az};map_public_ip_on_launch:b=false;tags.Name:s=@',
-'aws_security_group|Security group|net|fw|name:s=@;vpc_id:r!(aws_vpc);ingress.description:s=SSH;ingress.from_port:n=22;ingress.to_port:n=22;ingress.protocol:s=tcp;ingress.cidr_blocks:c=203.0.113.10/32;egress.from_port:n=0;egress.to_port:n=0;egress.protocol:s=-1;egress.cidr_blocks:l=0.0.0.0/0',
+'aws_security_group|Security group|net|fw|name:s=@;vpc_id:r!(aws_vpc);_web_ports:b=false;ingress.description:s=SSH;ingress.from_port:n=22;ingress.to_port:n=22;ingress.protocol:s=tcp;ingress.cidr_blocks:c=203.0.113.10/32;egress.from_port:n=0;egress.to_port:n=0;egress.protocol:s=-1;egress.cidr_blocks:l=0.0.0.0/0',
 'aws_internet_gateway|Internet gateway|net|igw|vpc_id:r!(aws_vpc);tags.Name:s=@',
 'aws_eip|Elastic IP|net|ip|domain:s=vpc;instance:r?(aws_instance);tags.Name:s=@',
 'aws_nat_gateway|NAT gateway|net|nat|allocation_id:r+(aws_eip);subnet_id:r!(aws_subnet);tags.Name:s=@',
@@ -451,7 +464,8 @@ aws:[
 'aws_cloudfront_distribution|CloudFront CDN|net|cdn|enabled:b=true;origin.domain_name:r?(aws_s3_bucket.bucket_regional_domain_name)=example.com;origin.origin_id:s=main;default_cache_behavior.target_origin_id:s=main;default_cache_behavior.viewer_protocol_policy:e(redirect-to-https|https-only|allow-all*);default_cache_behavior.allowed_methods:l=GET,HEAD;default_cache_behavior.cached_methods:l=GET,HEAD;default_cache_behavior.cache_policy_id:s=658327ea-f89d-4fab-a63d-7e88639e58f6;restrictions.geo_restriction.restriction_type:s=none;viewer_certificate.cloudfront_default_certificate:b=true',
 'aws_apigatewayv2_api|API Gateway|net|apigw|name:s=@;protocol_type:e(HTTP|WEBSOCKET)',
 'aws_vpc_endpoint|VPC endpoint|net|pe|vpc_id:r!(aws_vpc);service_name:s=com.amazonaws.us-east-1.s3;vpc_endpoint_type:e(Gateway|Interface);route_table_ids:R?(aws_route_table);subnet_ids:R?(aws_subnet);security_group_ids:R?(aws_security_group)',
-'aws_instance|EC2 instance|cmp|vm|ami:v=ami_id;instance_type:e(t3.micro|t3.small|t3.medium|m6i.large);subnet_id:r!(aws_subnet);vpc_security_group_ids:R(aws_security_group);iam_instance_profile:r?(aws_iam_instance_profile.name);associate_public_ip_address:p=false;metadata_options.http_tokens:e(required|optional*);root_block_device.encrypted:x=true;tags.Name:s=@',
+'aws_instance|EC2 instance|cmp|vm|_os:e(ubuntu-24.04|ubuntu-22.04|amazon-linux-2023|debian-12|windows-2022);ami:j=data.aws_ami.{self}.id;instance_type:e(t3.micro|t3.small|t3.medium|t3.large|m6i.large);subnet_id:r!(aws_subnet);vpc_security_group_ids:R(aws_security_group);key_name:r?(aws_key_pair.key_name);iam_instance_profile:r?(aws_iam_instance_profile.name);associate_public_ip_address:p=false;user_data:j=;metadata_options.http_tokens:e(required|optional*);root_block_device.volume_size:n=20;root_block_device.volume_type:e(gp3|gp2);root_block_device.encrypted:x=true;tags.Name:s=@',
+'aws_key_pair|SSH key|sec|sshkey|key_name:s=@;public_key:j=var.ssh_public_key;tags.Name:s=@',
 'aws_launch_template|Launch template|cmp|lt|name:s=@;image_id:v=ami_id;instance_type:e(t3.micro|t3.small|t3.medium);vpc_security_group_ids:R?(aws_security_group);iam_instance_profile.name:r?^(aws_iam_instance_profile.name)',
 'aws_autoscaling_group|Auto Scaling group|cmp|asg|name:s=@;min_size:n=1;max_size:n=3;desired_capacity:n=2;vpc_zone_identifier:R!(aws_subnet);target_group_arns:R?(aws_lb_target_group.arn);launch_template.id:r!(aws_launch_template);launch_template.version:s=$Latest',
 'aws_lightsail_instance|Lightsail VPS|cmp|vps|name:s=@;availability_zone:s=us-east-1a;blueprint_id:s=ubuntu_22_04;bundle_id:e(nano_3_0|micro_3_0|small_3_0)',
@@ -724,7 +738,7 @@ do:[
 'digitalocean_database_firewall#droplet|Droplet may reach database|lnk|~dbaccess:cluster_id,rule.value|cluster_id:r!(digitalocean_database_cluster);rule.type:s=droplet;rule.value:r!(digitalocean_droplet.id)'
 ]};
 const PRICE={
-aws_instance:{k:'instance_type',m:{'t3.micro':7.6,'t3.small':15.2,'t3.medium':30.4,'m6i.large':70.1}},aws_db_instance:{k:'instance_class',m:{'db.t3.micro':12.4,'db.t3.small':24.8,'db.t3.medium':49.6}},aws_nat_gateway:{f:32.9},aws_lb:{f:16.4},aws_eks_cluster:{f:73},aws_elasticache_cluster:{k:'node_type',m:{'cache.t3.micro':12.4,'cache.t3.small':24.8}},aws_s3_bucket:{f:2.3},aws_rds_cluster:{f:58},aws_opensearch_domain:{k:'cluster_config.instance_type',m:{'t3.small.search':26.3,'m6g.large.search':93.4}},aws_sagemaker_notebook_instance:{k:'instance_type',m:{'ml.t3.medium':36.5,'ml.t3.large':73}},aws_kms_key:{f:1},aws_secretsmanager_secret:{f:0.4},aws_route53_zone:{f:0.5},aws_ebs_volume:{k:'size',per:0.08},aws_lightsail_instance:{k:'bundle_id',m:{nano_3_0:5,micro_3_0:7,small_3_0:12}},aws_docdb_cluster:{f:200},aws_redshift_cluster:{k:'node_type',m:{'ra3.xlplus':792,'dc2.large':180}},aws_eip:{f:3.6},aws_autoscaling_group:{k:'desired_capacity',per:15.2},aws_guardduty_detector:{f:4},aws_efs_file_system:{f:3},aws_vpc_endpoint:{f:7.3},aws_eks_node_group:{k:'scaling_config.desired_size',per:30.4},aws_ecs_service:{k:'desired_count',per:9},aws_wafv2_web_acl:{f:5},
+aws_instance:{k:'instance_type',m:{'t3.micro':7.6,'t3.small':15.2,'t3.medium':30.4,'t3.large':60.7,'m6i.large':70.1}},aws_db_instance:{k:'instance_class',m:{'db.t3.micro':12.4,'db.t3.small':24.8,'db.t3.medium':49.6}},aws_nat_gateway:{f:32.9},aws_lb:{f:16.4},aws_eks_cluster:{f:73},aws_elasticache_cluster:{k:'node_type',m:{'cache.t3.micro':12.4,'cache.t3.small':24.8}},aws_s3_bucket:{f:2.3},aws_rds_cluster:{f:58},aws_opensearch_domain:{k:'cluster_config.instance_type',m:{'t3.small.search':26.3,'m6g.large.search':93.4}},aws_sagemaker_notebook_instance:{k:'instance_type',m:{'ml.t3.medium':36.5,'ml.t3.large':73}},aws_kms_key:{f:1},aws_secretsmanager_secret:{f:0.4},aws_route53_zone:{f:0.5},aws_ebs_volume:{k:'size',per:0.08},aws_lightsail_instance:{k:'bundle_id',m:{nano_3_0:5,micro_3_0:7,small_3_0:12}},aws_docdb_cluster:{f:200},aws_redshift_cluster:{k:'node_type',m:{'ra3.xlplus':792,'dc2.large':180}},aws_eip:{f:3.6},aws_autoscaling_group:{k:'desired_capacity',per:15.2},aws_guardduty_detector:{f:4},aws_efs_file_system:{f:3},aws_vpc_endpoint:{f:7.3},aws_eks_node_group:{k:'scaling_config.desired_size',per:30.4},aws_ecs_service:{k:'desired_count',per:9},aws_wafv2_web_acl:{f:5},
 azurerm_linux_virtual_machine:{k:'size',m:{Standard_B1s:7.6,Standard_B2s:30.4,Standard_D2s_v5:70.1}},azurerm_postgresql_flexible_server:{k:'sku_name',m:{B_Standard_B1ms:12.4,GP_Standard_D2s_v3:125.5}},azurerm_mysql_flexible_server:{k:'sku_name',m:{B_Standard_B1ms:12.4,GP_Standard_D2ds_v4:125.5}},azurerm_kubernetes_cluster:{k:'default_node_pool.vm_size',m:{Standard_D2s_v5:70.1,Standard_B2s:30.4},x:'default_node_pool.node_count'},azurerm_storage_account:{f:2.1},azurerm_redis_cache:{f:16.4},azurerm_nat_gateway:{f:32.9},azurerm_lb:{f:18.3},azurerm_cosmosdb_account:{f:24},azurerm_key_vault:{f:0.5},azurerm_service_plan:{k:'sku_name',m:{B1:13.1,P1v3:124.1,Y1:0}},azurerm_cdn_frontdoor_profile:{f:35},azurerm_public_ip:{f:3.7},azurerm_api_management:{k:'sku_name',m:{Developer_1:48,Basic_1:147,Standard_1:686}},azurerm_mssql_server:{f:15},azurerm_container_registry:{k:'sku',m:{Basic:5,Standard:20,Premium:50}},azurerm_linux_virtual_machine_scale_set:{k:'sku',m:{Standard_B2s:30.4,Standard_D2s_v5:70.1},x:'instances'},azurerm_managed_disk:{k:'disk_size_gb',per:0.05},azurerm_search_service:{k:'sku',m:{free:0,basic:74,standard:245}},
 google_compute_instance:{k:'machine_type',m:{'e2-micro':6.1,'e2-small':12.2,'e2-medium':24.5,'n2-standard-2':70.9}},google_sql_database_instance:{k:'settings.tier',m:{'db-f1-micro':9.4,'db-g1-small':25.6,'db-custom-2-7680':100.4}},google_container_cluster:{f:73},google_redis_instance:{f:35.8},google_storage_bucket:{f:2},google_compute_router_nat:{f:32.9},google_spanner_instance:{k:'num_nodes',per:657},google_bigtable_instance:{f:474},google_filestore_instance:{f:205},google_compute_disk:{k:'size',per:0.1},google_compute_backend_service:{f:18.3},google_compute_global_forwarding_rule:{f:18.3},google_container_node_pool:{k:'node_count',per:48.9},google_kms_crypto_key:{f:0.06},google_compute_region_instance_group_manager:{k:'target_size',per:12.2},
 oci_core_instance:{k:'shape',m:{'VM.Standard.A1.Flex':0,'VM.Standard.E4.Flex':22,'VM.Standard.E5.Flex':24}},oci_mysql_mysql_db_system:{k:'shape_name',m:{'MySQL.2':42,'MySQL.4':84}},oci_psql_db_system:{f:120},oci_load_balancer_load_balancer:{f:10},oci_objectstorage_bucket:{f:2.6},oci_database_autonomous_database:{f:320},oci_core_volume:{k:'size_in_gbs',per:0.0425},oci_redis_redis_cluster:{f:60},oci_containerengine_node_pool:{k:'node_config_details.size',per:44},
@@ -829,6 +843,9 @@ function zoneFrames(){const Z={};for(const n of vis()){if(n.x===0&&n.y===0)conti
 const placeNew=()=>{for(const m of vis())if(m.x===0&&m.y===0)place(m)};
 // ---------- relationships ----------
 const REQIF={aws_lb_listener:{ssl_policy:n=>n.v.protocol==='HTTPS',certificate_arn:n=>n.v.protocol==='HTTPS'}};
+// Extra blocks written inside a resource. Web ports are inline ingress rules: mixing inline rules with separate
+// rule resources on one security group makes the AWS provider fight itself on every apply.
+const XLINES={aws_security_group:n=>n.v._web_ports?[80,443].flatMap(p=>['','  ingress {',`    description = "${p===80?'HTTP':'HTTPS'} from anywhere"`,`    from_port   = ${p}`,`    to_port     = ${p}`,'    protocol    = "tcp"','    cidr_blocks = ["0.0.0.0/0"]','  }']):null};
 const XBODY={azurerm_subnet:(n,at)=>{const pg=ofT('azurerm_postgresql_flexible_server').some(p=>refR(p,E(p).attrs.find(a=>a.p==='delegated_subnet_id'))===n);if(pg){const d=at(['delegation']);d.a.push(['name','"postgres"']);const s=at(['delegation','service_delegation']);s.a.push(['name','"Microsoft.DBforPostgreSQL/flexibleServers"']);s.a.push(['actions','["Microsoft.Network/virtualNetworks/subnets/join/action"]'])}}};
 const endsOf=j=>{const e=E(j);return e.join.map(p=>{const a=e.attrs.find(x=>x.p===p);return a.t==='R'?refList(j,a):[refR(j,a)].filter(Boolean)})};
 const joinsOf=n=>S.nodes.filter(j=>isJ(j)&&endsOf(j).some(L=>L.includes(n)));
@@ -879,6 +896,7 @@ function archChecks(add){for(const row of (ARCH[S.cloud]||[])){const [spec,sev,m
  for(const f of (ARCHF[S.cloud]||[]))f(add)}
 const fixable=p=>!(p.area==='Architecture'&&p.sev==='low');
 function companion(n){const e=E(n),t=n.type,h=hn(n);const R=p=>{const a=A_(n,p);return a?refR(n,a):null};const ref=(x,at)=>x?`${tf(x.type)}.${hn(x)}.${at}`:'null';
+ if(t==='aws_instance'){const os=AWS_OS[n.v._os]||AWS_OS['ubuntu-24.04'];return `\n\ndata "aws_ami" "${h}" {\n  most_recent = true\n  owners      = ["${os[1]}"]\n\n  filter {\n    name   = "name"\n    values = ["${os[2]}"]\n  }\n\n  filter {\n    name   = "architecture"\n    values = ["x86_64"]\n  }\n}`}
  if(t==='aws_apigatewayv2_api')return `\n\nresource "aws_apigatewayv2_stage" "${h}_default" {\n  api_id      = aws_apigatewayv2_api.${h}.id\n  name        = "$default"\n  auto_deploy = true\n}`;
  if(t==='aws_apigatewayv2_integration'){const api=R('api_id'),fn=R('integration_uri');return `\n\nresource "aws_apigatewayv2_route" "${h}" {\n  api_id    = ${ref(api,'id')}\n  route_key = "ANY /{proxy+}"\n  target    = "integrations/\${aws_apigatewayv2_integration.${h}.id}"\n}\n\nresource "aws_lambda_permission" "${h}" {\n  statement_id  = "AllowApiGateway"\n  action        = "lambda:InvokeFunction"\n  function_name = ${ref(fn,'function_name')}\n  principal     = "apigateway.amazonaws.com"\n  source_arn    = "\${${ref(api,'execution_arn')}}/*/*"\n}`}
  if(t==='aws_cloudwatch_event_target'){const rule=R('rule'),fn=R('arn');return `\n\nresource "aws_lambda_permission" "${h}" {\n  statement_id  = "AllowEventBridge"\n  action        = "lambda:InvokeFunction"\n  function_name = ${ref(fn,'function_name')}\n  principal     = "events.amazonaws.com"\n  source_arn    = ${ref(rule,'arn')}\n}`}
@@ -887,7 +905,12 @@ function companion(n){const e=E(n),t=n.type,h=hn(n);const R=p=>{const a=A_(n,p);
  return ''}
 const snapObj=()=>JSON.stringify({c:S.cloud,n:S.nodes,s:S.seq});
 const snap=()=>{S.hist.push(snapObj());if(S.hist.length>80)S.hist.shift()};
-function restore(s){const o=JSON.parse(s);S.cloud=o.c;S.nodes=o.n;S.seq=Math.max(S.seq,o.s);if(!byId(S.sel))S.sel=null}
+// Designs saved by an older version: add settings that did not exist then, and move AWS servers from a blank
+// image variable to the automatic image lookup. Keeps every value the user set.
+function upgradeNodes(){for(const n of S.nodes){const e=E(n);if(!e)continue;for(const a of e.attrs)if(!(a.p in n.v))n.v[a.p]=initVal(a,n.type);
+ if(n.type==='aws_instance'&&!String(n.v.ami).includes('{self}'))n.v.ami='data.aws_ami.{self}.id';
+ if(n.type==='aws_key_pair'&&!n.v.public_key)n.v.public_key='var.ssh_public_key'}}
+function restore(s){const o=JSON.parse(s);S.cloud=o.c;S.nodes=o.n;S.seq=Math.max(S.seq,o.s);upgradeNodes();if(!byId(S.sel))S.sel=null}
 function toast(m){const t=$('toast');t.textContent=m;t.classList.add('on');clearTimeout(t._h);t._h=setTimeout(()=>t.classList.remove('on'),3800)}
 function build(items){const skip=[];added=0;let first=null;for(const [eq,name,p,only] of items){if(only&&!only.includes(S.cloud))continue;const e=CAT[S.cloud].find(x=>x.eq===eq);if(!e){skip.push(eq);continue}if(S.nodes.some(m=>m.type===e.type&&m.name===name))continue;const n=addNode(e.type,{name,...(p||{})});if(!n)continue;const main=['vm','k8s','func'].includes(e.eq);if(!first||(main&&!['vm','k8s','func'].includes(E(first).eq)))first=n}return {skip,first}}
 const INFRA=['rg','nic','ip','bpab','sshkey','keyring','runenv','fnapp','plan','lt','router'];
@@ -895,7 +918,7 @@ const INFRA=['rg','nic','ip','bpab','sshkey','keyring','runenv','fnapp','plan','
 const sizing=n=>{const P=PRICE[n.type];if(!P||!P.m)return null;return E(n).attrs.find(a=>a.p===P.k&&a.t==='e')||null};
 const cheapest=(n,a)=>{const P=PRICE[n.type];return [...a.o].sort((x,y)=>(P.m[x.v]??1e9)-(P.m[y.v]??1e9))[0].v};
 function envVal(n,a,env){if(env==='dev'&&S.proj.rightsize)return cheapest(n,a);return n.v[a.p]}
-function priceEnv(n,env){const e=E(n);if(!e||e.eq==='bucket')return 0;const P=PRICE[n.type];if(!P)return 0;let p;if(P.f!=null)p=P.f;else if(P.m){const a=sizing(n);p=P.m[a?envVal(n,a,env):n.v[P.k]]??0}else p=P.per*(Number(n.v[P.k])||0);if(P.x)p*=Number(n.v[P.x])||1;if(n.v.multi_az&&env!=='dev')p*=2;return p}
+function priceEnv(n,env){const e=E(n);if(!e||e.eq==='bucket')return 0;const P=PRICE[n.type];if(!P)return 0;let p;if(P.f!=null)p=P.f;else if(P.m){const a=sizing(n);p=P.m[a?envVal(n,a,env):n.v[P.k]]??0}else p=P.per*(Number(n.v[P.k])||0);if(P.x)p*=Number(n.v[P.x])||1;if(n.v.multi_az&&env!=='dev')p*=2;if(n.type==='aws_instance')p+=(Number(n.v['root_block_device.volume_size'])||8)*(n.v['root_block_device.volume_type']==='gp2'?0.1:0.08);return p}
 const price=n=>priceEnv(n,S.env);
 // ---------- live prices: data/prices.json written by pricing/sync.py from each cloud's official price list ----------
 const PRICE0=JSON.parse(JSON.stringify(PRICE));let LIVE=null,LIVEKEY='';
@@ -918,17 +941,17 @@ function genNode(n,opt={}){
  const e=E(n);if(!e)return '';const root={a:[],m:{},b:{}};
  const nodeAt=segs=>{let t=root;for(const s of segs){if(!t.b[s])t.b[s]={a:[],m:{},b:{}};t=t.b[s]}return t};
  const sz=sizing(n);const gates={};for(const a of e.attrs){if(!a.gate)continue;const blk=a.p.split('.').slice(0,-1).join('.');const empty=a.t==='R'?!refList(n,a).length:!refR(n,a);gates[blk]=(gates[blk]??true)&&empty}const dropped=Object.keys(gates).filter(k=>gates[k]);
- const rq=REQIF[n.type]||{};for(const a of e.attrs){if(dropped.some(b=>a.p.startsWith(b+'.')))continue;if(rq[a.p]&&!rq[a.p](n))continue;const segs=a.p.split('.');const mi=segs.findIndex(s=>s==='tags'||s==='labels'||s==='dimensions');let v=(!opt.literal&&sz&&a===sz)?`var.${hn(n)}_${segs.at(-1)}`:fmt(n,a);if(v===undefined)continue;
+ const rq=REQIF[n.type]||{};for(const a of e.attrs){if(a.p[0]==='_')continue;if(dropped.some(b=>a.p.startsWith(b+'.')))continue;if(rq[a.p]&&!rq[a.p](n))continue;const segs=a.p.split('.');const mi=segs.findIndex(s=>s==='tags'||s==='labels'||s==='dimensions');let v=(!opt.literal&&sz&&a===sz)?`var.${hn(n)}_${segs.at(-1)}`:fmt(n,a);if(v===undefined)continue;
   if(a.t==='o'){nodeAt(segs);continue}
   if(mi>-1&&mi<segs.length-1){const t=nodeAt(segs.slice(0,mi));(t.m[segs[mi]]=t.m[segs[mi]]||[]).push([segs.slice(mi+1).join('.'),v]);continue}
   nodeAt(segs.slice(0,-1)).a.push([segs.at(-1),v])}
  if(e.tagKey)root.a.push([e.tagKey,'local.common_tags']);const xb=XBODY[n.type];if(xb)xb(n,nodeAt);
  const out=[];
  const rend=(t,ind)=>{const keys=[...t.a.map(x=>x[0]),...Object.keys(t.m)];const pad=Math.max(0,...keys.map(k=>k.length));for(const [k,v] of t.a)out.push(ind+k.padEnd(pad)+' = '+v);for(const k in t.m){out.push(ind+k.padEnd(pad)+' = {');const p2=Math.max(...t.m[k].map(x=>x[0].length));for(const [mk,mv] of t.m[k])out.push(ind+'  '+mk.padEnd(p2)+' = '+mv);out.push(ind+'}')}for(const k in t.b){out.push('');const b=t.b[k];if(!b.a.length&&!Object.keys(b.b).length&&!Object.keys(b.m).length){out.push(ind+k+' {}');continue}out.push(ind+k+' {');rend(b,ind+'  ');out.push(ind+'}')}};
- rend(root,'  ');while(out[0]==='')out.shift();
+ rend(root,'  ');while(out[0]==='')out.shift();const xl=XLINES[n.type]?.(n);if(xl)out.push(...xl);
  return (S.learn?`# ${e.label}: ${CATS[e.cat][1]}\n`:'')+`resource "${tf(n.type)}" "${hn(n)}" {\n${out.join('\n').replace(/\{\n\n/g,'{\n')}\n}`+(opt.literal?'':companion(n))}
 function fmt(n,a){const v=n.v[a.p];switch(a.t){
- case 's':return q(res(n,v));case 'k':case 'e':return q(v);case 'n':return String(Number(v)||0);case 'b':case 'p':case 'x':return String(!!v);case 'v':return 'var.'+v;case 'j':return v;
+ case 's':return q(res(n,v));case 'k':case 'e':return q(v);case 'n':return String(Number(v)||0);case 'b':case 'p':case 'x':return String(!!v);case 'v':return 'var.'+v;case 'j':return v===''||v==null?undefined:String(v).split('{self}').join(hn(n));
  case 'c':case 'l':return '['+String(v).split(',').map(s=>s.trim()).filter(Boolean).map(q).join(', ')+']';
  case 'r':{const p=refR(n,a);return p?rx(a,p):a.d?q(res(n,a.d)):(a.req?TODO:undefined)}
  case 'T':{const p=refR(n,a);if(!p)return a.req?TODO:undefined;const [pre,suf]=a.o.tpl.split('%s');return '"'+pre+'${'+rx(a,p)+'}'+(suf||'')+'"'}
@@ -943,7 +966,7 @@ function files(){
  const c=S.cloud,cf=CL[c],tofu=S.engine==='opentofu',vars=new Map();const V=(k,extra)=>{if(!vars.has(k))vars.set(k,extra||{})};
  V('environment');V('region',{def:S.region[c]});if(c==='gcp')V('project_id');if(tofu)V('state_passphrase',{sens:true});
  const memo={};const sorted=[...S.nodes].sort((a,b)=>depthOf(a,memo,0)-depthOf(b,memo,0));const sizeVars=[];
- const blocks=sorted.map(n=>{for(const a of E(n).attrs)if(a.t==='v')V(n.v[a.p],/password/.test(n.v[a.p])?{sens:true}:{});const sz=sizing(n);if(sz)sizeVars.push([`${hn(n)}_${sz.p.split('.').at(-1)}`,n,sz]);return genNode(n)});
+ const blocks=sorted.map(n=>{for(const a of E(n).attrs){if(a.t==='j')for(const m of String(n.v[a.p]??'').matchAll(/\bvar\.(\w+)/g))V(m[1]);}for(const a of E(n).attrs)if(a.t==='v')V(n.v[a.p],/password/.test(n.v[a.p])?{sens:true}:{});const sz=sizing(n);if(sz)sizeVars.push([`${hn(n)}_${sz.p.split('.').at(-1)}`,n,sz]);return genNode(n)});
  const main=blocks.length?blocks.join('\n\n'):'# The board is empty. Add services from the catalog or press Ctrl K.';
  for(const [k,n] of sizeVars)V(k,{desc:`Size for ${n.name} (${E(n).label})`});
  const variables=[...vars].map(([k,o])=>`variable "${k}" {\n  description = "${o.desc||VD[k]||k}"\n  type        = string${o.def?`\n  default     = "${o.def}"`:''}${o.sens?'\n  sensitive   = true':''}\n}`).join('\n\n');
@@ -952,15 +975,30 @@ function files(){
  const pn=S.proj.name.toLowerCase().replace(/[^a-z0-9-]/g,'');
  const prov=['terraform {',`  required_version = "${tofu?'>= 1.8.0':'>= 1.10.0'}"`,'','  required_providers {',`    ${cf.src.split('/')[1]} = {`,`      source  = "${cf.src}"`,`      version = "${cf.ver}"`,'    }','  }','',...cf.backend.map(l=>'  '+l.replace('@ENV',S.env).replace('@P',c==='azure'?pn.replace(/-/g,'').slice(0,15):pn)),...enc,'}','',...prv].join('\n');
  const P=S.proj;const locals=['locals {','  common_tags = {',`    project     = "${P.name}"`,'    environment = var.environment',...(P.owner?[`    owner       = "${P.owner}"`]:[]),...(P.cc?[`    cost_center = "${P.cc}"`]:[]),'    managed_by  = "bunyaad"','  }','}'].join('\n');
- const outs=S.nodes.filter(n=>OUT[n.type]).map(n=>`output "${hn(n)}_${OUT[n.type].split(/[.\[]/)[0]}" {\n  value = ${tf(n.type)}.${hn(n)}.${OUT[n.type]}\n}`).join('\n\n')||'# No outputs yet.';
+ const outs=[...S.nodes.filter(n=>OUT[n.type]).map(n=>`output "${hn(n)}_${OUT[n.type].split(/[.\[]/)[0]}" {\n  value = ${tf(n.type)}.${hn(n)}.${OUT[n.type]}\n}`),...serverOutputs()].join('\n\n')||'# No outputs yet.';
  const w=Math.max(11,...sizeVars.map(x=>x[0].length));
  const tfv=env=>[`${'environment'.padEnd(w)} = "${env}"`,`${'region'.padEnd(w)} = "${S.region[c]}"`,...sizeVars.map(([k,n,a])=>`${k.padEnd(w)} = "${envVal(n,a,env)}"`)].join('\n')+'\n';
  return {'main.tf':main,'variables.tf':variables,'providers.tf':prov,'locals.tf':locals,'outputs.tf':outs,'tests/security.tftest.hcl':testsFile(),'envs/dev.tfvars':tfv('dev'),'envs/staging.tfvars':tfv('staging'),'envs/prod.tfvars':tfv('prod'),'README.md':readme()}}
+// For each AWS server reachable from the internet: its public IP and the command to log in.
+function serverOutputs(){const L=[];for(const n of ofT('aws_instance')){const h=hn(n),ip=ofT('aws_eip').find(x=>refR(x,A_(x,'instance'))===n);const ex=ip?`aws_eip.${hn(ip)}.public_ip`:n.v.associate_public_ip_address?`aws_instance.${h}.public_ip`:null;if(!ex)continue;const os=AWS_OS[n.v._os]||AWS_OS['ubuntu-24.04'];
+ L.push(`output "${h}_public_ip" {\n  description = "Public IP address of ${n.name}"\n  value       = ${ex}\n}`);
+ L.push(n.v._os==='windows-2022'?`output "${h}_connect" {\n  description = "How to connect to ${n.name}"\n  value       = "Remote Desktop to \${${ex}} as Administrator (get the password in the EC2 console with your key)"\n}`:`output "${h}_ssh" {\n  description = "Log in to ${n.name}"\n  value       = "ssh ${os[3]}@\${${ex}}"\n}`)}return L}
 function readme(){const P=S.proj,c=CL[S.cloud],cli=S.engine==='opentofu'?'tofu':'terraform';
  return `# ${P.name}\n\nInfrastructure for **${P.name}** on **${c.label}** (${S.region[S.cloud]}), generated by Bunyaad.\n\n${P.owner?`- Owner: ${P.owner}\n`:''}${P.cc?`- Cost center: ${P.cc}\n`:''}- Engine: ${S.engine==='opentofu'?'OpenTofu (state encryption on)':'Terraform'}\n\n## Resources\n\n| Name | Service | Type | Prod cost/mo |\n|---|---|---|---|\n${S.nodes.map(n=>`| ${n.name} | ${E(n).label} | \`${n.type}\` | ${money(priceEnv(n,'prod'))} |`).join('\n')}\n\n## Estimated monthly cost\n\n| Environment | Cost |\n|---|---|\n${['dev','staging','prod'].map(e=>`| ${e} | ${money(total(e))} |`).join('\n')}\n\n## Policy results\n\n${POL.length?POL.map(p=>`- [${p.sev.toUpperCase()}] ${p.text}`).join('\n'):'- All policy checks pass.'}\n\n## Deploy\n\n\`\`\`bash\n${cli} init\n${cli} test\n${cli} plan -var-file=envs/${S.env}.tfvars\n${cli} apply -var-file=envs/${S.env}.tfvars\n\`\`\`\n`}
 // ---------- policy ----------
-const plab=p=>p.split('.').at(-1).replace(/_/g,' ');
-function policies(){const out=[];const R=S.rules;const add=(sev,area,n,text,fl,fix)=>{if(R[area]===false)return;out.push({sev,area,n,text,fl,fix})};const tl=t=>IDX[S.cloud][t]?.label||t;
+// Operating systems for AWS servers: image owner, name pattern, login user. The image ID is looked up at plan time.
+const AWS_OS={'ubuntu-24.04':['Ubuntu 24.04 LTS','099720109477','ubuntu/images/hvm-ssd-gp3/ubuntu-noble-24.04-amd64-server-*','ubuntu'],'ubuntu-22.04':['Ubuntu 22.04 LTS','099720109477','ubuntu/images/hvm-ssd/ubuntu-jammy-22.04-amd64-server-*','ubuntu'],'amazon-linux-2023':['Amazon Linux 2023','amazon','al2023-ami-2023.*-x86_64','ec2-user'],'debian-12':['Debian 12','136693071363','debian-12-amd64-*','admin'],'windows-2022':['Windows Server 2022','amazon','Windows_Server-2022-English-Full-Base-*','Administrator']};
+const OSL=Object.fromEntries(Object.entries(AWS_OS).map(([k,v])=>[k,v[0]]));
+const SIZEL={'t3.micro':'t3.micro · 2 vCPU, 1 GB','t3.small':'t3.small · 2 vCPU, 2 GB','t3.medium':'t3.medium · 2 vCPU, 4 GB','t3.large':'t3.large · 2 vCPU, 8 GB','m6i.large':'m6i.large · 2 vCPU, 8 GB, steady CPU'};
+const NICE={_os:'Operating system',ami:'Server image',instance_type:'Size',key_name:'SSH key',associate_public_ip_address:'Public IP on the server itself','metadata_options.http_tokens':'Metadata protection (IMDSv2)','root_block_device.volume_size':'Disk size (GB)','root_block_device.volume_type':'Disk type','root_block_device.encrypted':'Encrypt the disk',user_data:'Startup script',_web_ports:'Open HTTP and HTTPS to everyone',vpc_security_group_ids:'Firewall (security group)',subnet_id:'Subnet',public_key:'Public key'};
+// Startup scripts and public keys are stored as finished HCL: a heredoc or a quoted string, with ${ } and %{ }
+// escaped so the text reaches the server exactly as typed.
+const HD='BUNYAAD_SCRIPT',escT=x=>String(x).replace(/\$\{/g,'$${').replace(/%\{/g,'%%{'),unescT=x=>String(x).replace(/\$\$\{/g,'${').replace(/%%\{/g,'%{');
+const encJ=(p,x)=>{x=String(x);if(p==='user_data'){x=x.replace(/\r/g,'').replace(/\s+$/,'');return x?`<<${HD}\n${escT(x)}\n${HD}`:''}x=x.trim().replace(/\s+/g,' ');return x?escT(JSON.stringify(x)):''};
+const decJ=(p,v)=>{v=String(v??'');if(p==='user_data'){const m=v.match(new RegExp(`^<<${HD}\\n([\\s\\S]*)\\n${HD}$`));return m?unescT(m[1]):v}if(v.startsWith('"')){try{return JSON.parse(unescT(v))}catch{return v}}return v.startsWith('var.')?'':v};
+const plab=p=>NICE[p]||p.split('.').at(-1).replace(/_/g,' ');
+function policies(){const out=[];const R=S.rules;const add=(sev,area,n,text,fl,fix)=>{if(R[area]===false)return;if(n&&n.v&&n.v._private&&area==='Architecture'&&sev==='low')return;// deliberately private: no internet route is the point
+out.push({sev,area,n,text,fl,fix})};const tl=t=>IDX[S.cloud][t]?.label||t;
  for(const n of S.nodes){const e=E(n);if(!e)continue;for(const a of e.attrs){const v=n.v[a.p];
   if(a.req&&(a.t==='r'||a.t==='q')&&!refR(n,a))add('high','Dependency',n,`${n.name} needs a ${tl(a.o.type)}`,'Add it',()=>{addNode(a.o.type);placeNew()});
   if(a.req&&a.t==='R'&&!refList(n,a).length)add('high','Dependency',n,`${n.name} needs at least one ${tl(a.o.type)}`,'Add it',()=>{addNode(a.o.type);placeNew()});
@@ -1019,11 +1057,11 @@ let BUSY=false,QUEUED=false;function render(){if(BUSY){QUEUED=true;return}BUSY=t
 function refresh(){if(BUSY){QUEUED=true;return}if(S.page==='design'){POL=policies();renderNav();renderBoard();renderDrawer();renderStats()}else render()}
 // ---------- overview ----------
 
-function emptyBoard(){const st=document.querySelector('#design .stage');if(!st)return;let e=st.querySelector(':scope>.emptyb');if(vis().length){e?.remove();return}if(!e){e=document.createElement('div');e.className='emptyb';st.appendChild(e)}e.innerHTML=`<div><b>This board is empty</b><br>Pick a starting point in the Blueprints tab, describe what you need in the box above, or press ${navigator.platform.startsWith('Mac')?'⌘K':'Ctrl K'} to add a service.</div>`}
+function emptyBoard(){const st=document.querySelector('#design .stage');if(!st)return;let e=st.querySelector(':scope>.emptyb');if(vis().length){e?.remove();return}if(!e){e=document.createElement('div');e.className='emptyb';st.appendChild(e)}e.innerHTML=`<div><b>This board is empty</b><br>${vmSupported()?'<button class="btn pri" data-vm="open" style="margin:10px 0">+ Create a server, step by step</button><br>':''}Or pick a starting point in the Blueprints tab, describe what you need in the box above, or press ${navigator.platform.startsWith('Mac')?'⌘K':'Ctrl K'} to add a service.</div>`}
 function pDesign(){$('main').innerHTML=`<div class="design${S.sel?' withsel':''}" id="design"><aside class="left"><div class="ltabs" role="tablist" id="ltabs"></div><div class="lbody" id="lbody"></div></aside><section class="center"><div class="stage"><div class="scroll" id="scroll"><div id="sizer"><div id="board"><div id="zones" aria-hidden="true"></div><svg id="edges"></svg><div id="nodes"></div><div id="elabs"></div></div></div></div><div class="ai"><svg class="i spark" viewBox="0 0 18 18"><path d="M9 2.5l1.6 4.9L15.5 9l-4.9 1.6L9 15.5l-1.6-4.9L2.5 9l4.9-1.6z"/></svg><input id="prompt" value="Web app with Postgres, Redis cache and a CDN" aria-label="Describe your infrastructure"><button class="btn pri sm" id="gen">Generate</button></div><div class="draft" id="draft"${S.draft?'':' hidden'}><span id="drafttxt">${S.draft?esc(S.draft.msg):''}</span><button class="btn sm" data-go="changes">View plan</button><button class="btn sm" id="ddiscard">Discard</button><button class="btn pri sm" id="dkeep">Keep</button></div><div class="cbar"><div class="ctools"><div class="grp"><button id="zo" aria-label="Zoom out">−</button><span id="zl">100%</span><button id="zi" aria-label="Zoom in">+</button></div><div class="grp"><button id="fit">Fit</button><button id="lay" title="Group resources by what they do">Tidy</button></div><div class="grp"><button id="impact" aria-pressed="${!!S.impact}" title="Show what the pending changes will do">Changes</button><button id="links" aria-pressed="${S.links==='all'}" title="Show every link label, including network plumbing">All links</button><button id="undo">Undo</button><button id="clear">Clear</button></div></div><div class="stats" id="stats"></div></div></div><section class="drawer${S.drawer?'':' min'}" id="drawer"></section></section><aside class="right" id="insp"></aside></div>`;
  renderLeft();renderBoard();renderDrawer();renderStats();renderInsp();let rq=0;const ro=new ResizeObserver(()=>{cancelAnimationFrame(rq);rq=requestAnimationFrame(()=>S.fitted?fit():boardSize())});/* watch the parent: its size does not change when scrollbars appear */ro.observe($('scroll').parentElement);OBS.push(ro);requestAnimationFrame(fit)}
 function renderLeft(){$('ltabs').innerHTML=[['svc','Services'],['tpl','Blueprints']].map(([k,l])=>`<button role="tab" data-lt="${k}" aria-selected="${S.ltab===k}">${l}</button>`).join('');const b=$('lbody');
- if(S.ltab==='svc'){b.innerHTML=`<div style="padding:12px 14px 6px"><input class="search" id="q" type="search" placeholder="Search ${CAT[S.cloud].length} ${CL[S.cloud].label} services" aria-label="Search services"></div><div id="catl"></div>`;renderCat('')}
+ if(S.ltab==='svc'){b.innerHTML=`${vmSupported()?'<button class="lstart" data-vm="open"><b>+ Create a server</b><small>Step by step: system, size, SSH access</small></button>':''}<div style="padding:12px 14px 6px"><input class="search" id="q" type="search" placeholder="Search ${CAT[S.cloud].length} ${CL[S.cloud].label} services" aria-label="Search services"></div><div id="catl"></div>`;renderCat('')}
  else b.innerHTML=`<div style="padding:14px"><p class="explain" style="margin-bottom:12px">Ready-made designs. Each one is built from ${CL[S.cloud].label} services and adds any required dependencies for you.</p>${Object.entries(TPL).map(([k,t])=>{const tiles=t.items.map(([eq])=>CAT[S.cloud].find(x=>x.eq===eq)).filter(Boolean);return `<button class="tcard" data-t="${k}"><b>${t.name}</b><span class="muted">${t.sub}</span><span class="tiles">${tiles.map(e=>`<span class="tile" style="--cc:var(--c-${e.cat})" title="${esc(e.label)}">${ico(e.cat)}</span>`).join('')}</span></button>`}).join('')}${S.modules.length?`<h4 style="margin:16px 0 8px;font-size:12px;color:var(--mute)">Team modules</h4>${S.modules.map((m,i)=>`<button class="tcard" data-mod="${i}"><b>${esc(m.name)} <span class="pill">v${esc(m.ver)}</span></b><span class="muted">${esc(m.desc)}</span></button>`).join('')}`:''}</div>`}
 function renderCat(qq){const L=$('catl');if(!L)return;L.innerHTML=CORDER.map(k=>{const items=CAT[S.cloud].filter(e=>e.cat===k&&(!qq||(e.label+' '+e.type+' '+CATS[k][0]).toLowerCase().includes(qq)));if(!items.length)return '';const open=qq||S.open[k]===true;return `<details class="cg" data-k="${k}"${open?' open':''} style="--cc:var(--c-${k})"><summary><span class="tile">${ico(k)}</span>${CATS[k][0]}<span class="n">${items.length}</span><span class="chev">${ico('chev',UI)}</span></summary>${items.map(e=>`<button class="svc" draggable="true" data-type="${e.type}"><span class="t">${esc(e.label)}<small>${e.type}</small></span><span class="plus">${ico('plus',UI)}</span></button>`).join('')}</details>`}).join('')||'<p class="explain" style="padding:14px">No services match.</p>'}
 // The scroll area is exactly as big as the drawing. It used to also fill the visible area, which made
@@ -1047,7 +1085,9 @@ function renderDrawer(){const d=$('drawer');if(!d)return;const F=files();if(!F[S
  d.innerHTML=`<div class="dhead">${Object.keys(F).map(k=>`<button class="f" data-f="${k}" aria-selected="${k===S.file&&S.drawer}">${k}</button>`).join('')}<span class="grow"></span>${S.drawer?`<label><input type="checkbox" id="learn"${S.learn?' checked':''}> Explain</label><button class="btn sm" id="copy">Copy</button><button class="btn sm" id="copyall">Copy all</button>`:''}<button class="btn sm ghost" id="tdrawer">${S.drawer?'Hide code':'Show code'}</button></div>${S.drawer?`<pre class="code">${hl(F[S.file],S.file.endsWith('.md'))}</pre>`:''}`}
 function field(n,a,i){const v=n.v[a.p],id='a'+i,lab=esc(plab(a.p)),dis=can('edit')?'':' disabled';
  if('bpx'.includes(a.t))return `<div class="f2"><div class="tg"><label for="${id}">${lab} ${a.t==='p'?'<span class="pill h">public</span>':a.t==='x'?'<span class="pill a">security</span>':''}</label><input type="checkbox" class="switch" id="${id}" data-i="${i}"${v?' checked':''}${dis}></div></div>`;
- if(a.t==='e'){const P=PRICE[n.type];const sz=sizing(n)===a;return `<div class="f2"><label for="${id}">${lab}${sz?' <span class="pill a">per environment</span>':''}</label><select id="${id}" data-i="${i}"${dis}>${a.o.map(o=>`<option value="${esc(o.v)}"${o.v===v?' selected':''}>${esc(o.v)}${P&&P.k===a.p&&P.m&&P.m[o.v]!=null?` · ${money(P.m[o.v])}/mo`:''}${o.risk?' · not recommended':''}</option>`).join('')}</select>${sz&&S.proj.rightsize?`<span class="muted" style="font-size:12px">Prod and staging use this. Dev uses ${esc(cheapest(n,a))}.</span>`:''}</div>`}
+ if(a.p==='ami'&&String(v).includes('{self}'))return `<div class="f2"><span class="l">${lab}</span><span class="muted" style="font-size:12.5px">Picked automatically: the newest ${esc(OSL[n.v._os]||'')} image in your region. Change the operating system above.</span></div>`;
+ if(a.t==='j'&&(a.p==='user_data'||a.p==='public_key'))return `<div class="f2"><label for="${id}">${lab}${a.p==='user_data'?' <span class="pill">optional</span>':''}</label><textarea class="inp mono" style="min-height:${a.p==='user_data'?110:70}px" id="${id}" data-i="${i}" spellcheck="false" placeholder="${a.p==='user_data'?'Runs once when the server first starts, for example: apt-get install -y nginx':'ssh-ed25519 AAAA… you@laptop'}"${dis}>${esc(decJ(a.p,v))}</textarea></div>`;
+ if(a.t==='e'){const P=PRICE[n.type];const sz=sizing(n)===a;return `<div class="f2"><label for="${id}">${lab}${sz?' <span class="pill a">per environment</span>':''}</label><select id="${id}" data-i="${i}"${dis}>${a.o.map(o=>`<option value="${esc(o.v)}"${o.v===v?' selected':''}>${esc(OSL[o.v]||SIZEL[o.v]||o.v)}${P&&P.k===a.p&&P.m&&P.m[o.v]!=null?` · ${money(P.m[o.v])}/mo`:''}${o.risk?' · not recommended':''}</option>`).join('')}</select>${sz&&S.proj.rightsize?`<span class="muted" style="font-size:12px">Prod and staging use this. Dev uses ${esc(cheapest(n,a))}.</span>`:''}</div>`}
  if(a.t==='r'||a.t==='q'||a.t==='T'){const L=ofTF(a.o.type).filter(x=>x!==n&&!isJ(x)),cur=refR(n,a),tl=IDX[S.cloud][a.o.type]?.label||a.o.type;const rl=`${a.exp?'Attach to ':''}${esc(tl)} <code>${esc(a.p)}</code>${a.req?'':' <span class="pill">optional</span>'}`;if(!L.length)return `<div class="f2"><span class="l">${rl}</span><button class="btn sm" data-addt="${a.o.type}"${dis}>+ Add ${esc(tl)}</button></div>`;return `<div class="f2"><label for="${id}">${rl}</label><select id="${id}" data-i="${i}" data-ref="1"${dis}>${a.req?'':`<option value="-1"${cur?'':' selected'}>None</option>`}${L.map(x=>`<option value="${x.id}"${x===cur?' selected':''}>${esc(x.name)}</option>`).join('')}</select></div>`}
  if(a.t==='R'){const L=ofTF(a.o.type).filter(x=>x!==n&&!isJ(x)),sel=refList(n,a),tl=IDX[S.cloud][a.o.type]?.label||a.o.type;const lab=`${esc(tl)} <code>${esc(a.p)}</code>`;if(!L.length)return `<div class="f2"><span class="l">${lab}</span><button class="btn sm" data-addt="${a.o.type}"${dis}>+ Add ${esc(tl)}</button></div>`;return `<div class="f2"><span class="l">${lab}</span><div class="cl">${L.map(x=>`<label><input type="checkbox" data-i="${i}" data-mid="${x.id}"${sel.includes(x)?' checked':''}${dis}>${esc(x.name)}</label>`).join('')}</div></div>`}
  if(a.t==='o')return '';
@@ -1067,7 +1107,7 @@ function hl(src,md){if(md)return esc(src).replace(/^(#+ .*)$/gm,'<span class="k"
 function fit(){const sc=$('scroll');if(!sc)return;S.fitted=true;const [w,h]=contentWH();if(!w){S.z=1;boardSize();return}
  const insp=$('insp');const room=insp&&insp.offsetWidth===0&&innerWidth>1250?330:0;
  const z=Math.max(.7,Math.min(1,(sc.clientWidth-room-2)/w));if(Math.abs(z-S.z)>.001)S.z=z;boardSize();sc.scrollTo(0,0)}
-function addFromUI(type,pos){if(!guard('edit'))return;snap();added=0;const prev=S.page==='design'?byId(S.sel):null;const n=addNode(type);if(!n)return;let ctx='';if(prev&&!isJ(prev)){const o=connOptions(n,prev);if(o.length){applyOpt(o[0]);ctx=` and connected to ${prev.name}`}}placeNew();if(pos){n.x=pos.x;n.y=pos.y}S.sel=n.id;S.itab='set';log(`Added ${n.name} (${E(n).label})`);if(S.page!=='design'){S.page='design';render()}else{refresh();renderInsp()}requestAnimationFrame(()=>{const el=document.querySelector(`.node[data-id="${n.id}"]`);if(el)el.scrollIntoView({block:'nearest',inline:'nearest'})});toast(`${E(n).label} added${ctx}`+(added?`, plus ${added} required dependenc${added>1?'ies':'y'}`:''))}
+function addFromUI(type,pos){if(!guard('edit'))return;snap();added=0;const prev=S.page==='design'?byId(S.sel):null;const n=addNode(type);if(!n)return;let ctx='';if(prev&&!isJ(prev)){const o=connOptions(n,prev);if(o.length){applyOpt(o[0]);ctx=` and connected to ${prev.name}`}}placeNew();if(pos){n.x=pos.x;n.y=pos.y}S.sel=n.id;S.itab='set';log(`Added ${n.name} (${E(n).label})`);if(S.page!=='design'){S.page='design';render()}else{refresh();renderInsp()}requestAnimationFrame(()=>{const el=document.querySelector(`.node[data-id="${n.id}"]`);if(el)el.scrollIntoView({block:'nearest',inline:'nearest'})});toast(`${E(n).label} added${ctx}`+(added?`, plus ${added} required dependenc${added>1?'ies':'y'}`:'')+(n.type==='aws_instance'?'. For a server that is ready to log in to (internet, firewall, SSH key, public IP), use "Create a server" instead.':''))}
 function delSel(){const n=byId(S.sel);if(!n||!guard('edit'))return;snap();S.nodes=S.nodes.filter(x=>x!==n);prune();S.sel=null;log(`Removed ${n.name}`);refresh();renderInsp();toast(`${n.name} removed. Press Ctrl Z to undo.`)}
 function loadTpl(k){if(!guard('edit'))return;snap();S.nodes=[];S.ghost=null;const {skip,first}=build(TPL[k].items);applyLinks(TPL[k].links);placeNew();autoLayout();S.sel=first?first.id:null;log(`Started from the "${TPL[k].name}" blueprint`);render();toast(`${TPL[k].name}: ${vis().length} resources`+(added?`, ${added} ${added===1?'dependency':'dependencies'} added for you`:'')+(skip.length?`. No ${CL[S.cloud].label} equivalent for: ${skip.join(', ')}`:''))}
 function convert(to){if(to===S.cloud)return;if(!guard('edit'))return;const from=S.cloud;if(!S.nodes.length){S.cloud=to;S.scan=null;render();return}snap();const items=[],pairs=[];for(const n of vis()){const e=E(n);if(!e)continue;const ca=e.attrs.find(a=>a.t==='c'||a.t==='k');items.push([e.eq,n.name,ca?{cidr:n.v[ca.p]}:{}]);for(const p of refsOf(n))if(!isJ(p))pairs.push([n.name,p.name])}for(const j of S.nodes.filter(isJ)){const [L1,L2]=endsOf(j);for(const A of L1)for(const B of L2)pairs.push([A.name,B.name,j.name,E(j).eq])}const G=S.ghost||{items:[],pairs:[]};for(const it of G.items)if(!items.some(x=>x[1]===it[1]))items.push(it);for(const pr of G.pairs)if(!pairs.some(x=>x[0]===pr[0]&&x[1]===pr[1]))pairs.push(pr);
@@ -1245,10 +1285,10 @@ document.addEventListener('change',e=>{const t=e.target,P=S.proj;
  if(m[t.id]){m[t.id]();log(`Updated setting ${t.id.replace('s-','')}`);render();return}
  // inspector
  if(t.dataset.rev){if(!guard('edit')){render();return}const n=byId(S.sel),src=byId(+t.dataset.rev);const a=E(src).attrs[+t.dataset.ri];snap();setRef(src,a,n,t.checked);log(`${t.checked?'Connected':'Disconnected'} ${src.name} ${t.checked?'to':'from'} ${n.name}`);refresh();renderInsp();return}
- const n=byId(S.sel);if(!n||t.dataset.i==null||t.type==='text')return;if(!guard('edit'))return;const a=E(n).attrs[+t.dataset.i];snap();
+ const n=byId(S.sel);if(!n||t.dataset.i==null||t.type==='text'||t.tagName==='TEXTAREA')return;if(!guard('edit'))return;const a=E(n).attrs[+t.dataset.i];snap();
  if(t.dataset.mid){const cur=refList(n,a).map(x=>x.id);const id=+t.dataset.mid;n.v[a.p]=t.checked?[...new Set([...cur,id])]:cur.filter(x=>x!==id)}else if(t.type==='checkbox')n.v[a.p]=t.checked;else if(t.dataset.ref)n.v[a.p]=+t.value;else n.v[a.p]=t.value;refresh();renderInsp()});
-document.addEventListener('input',e=>{const t=e.target;if(t.id==='q'){renderCat(t.value.trim().toLowerCase());return}const n=byId(S.sel);if(!n||S.page!=='design')return;if(t.id==='nm'){const v=t.value.replace(/[^\w -]/g,'');if(v!==t.value)t.value=v;n.name=v||'resource';refresh();return}if(t.type==='text'&&t.dataset.i){const a=E(n).attrs[+t.dataset.i];n.v[a.p]=a.t==='v'?t.value.replace(/[^\w]/g,''):t.value;refresh()}});
-document.addEventListener('focusin',e=>{if(S.page==='design'&&e.target.closest('#insp')&&e.target.matches('input[type=text],#nm'))snap()});
+document.addEventListener('input',e=>{const t=e.target;if(t.id==='q'){renderCat(t.value.trim().toLowerCase());return}const n=byId(S.sel);if(!n||S.page!=='design')return;if(t.id==='nm'){const v=t.value.replace(/[^\w -]/g,'');if(v!==t.value)t.value=v;n.name=v||'resource';refresh();return}if(t.tagName==='TEXTAREA'&&t.dataset.i){const a=E(n).attrs[+t.dataset.i];n.v[a.p]=encJ(a.p,t.value)||(a.p==='public_key'?'var.ssh_public_key':'');refresh();return}if(t.type==='text'&&t.dataset.i){const a=E(n).attrs[+t.dataset.i];n.v[a.p]=a.t==='v'?t.value.replace(/[^\w]/g,''):t.value;refresh()}});
+document.addEventListener('focusin',e=>{if(S.page==='design'&&e.target.closest('#insp')&&e.target.matches('input[type=text],textarea,#nm'))snap()});
 document.addEventListener('toggle',e=>{const d=e.target;if(d.dataset&&d.dataset.k&&!($('q')&&$('q').value))S.open[d.dataset.k]=d.open},true);
 document.addEventListener('dragstart',e=>{const b=e.target.closest&&e.target.closest('.svc');if(b)e.dataTransfer.setData('text/plain',b.dataset.type)});
 document.addEventListener('dragover',e=>{if(e.target.closest&&e.target.closest('#scroll'))e.preventDefault()});
@@ -1373,7 +1413,7 @@ async function openProject(id, quiet, page) {
     CLOUD.project = r.project; CLOUD.envs = r.environments; CLOUD.runs = []; CLOUD.run = null; CLOUD.vars = null; CLOUD.runsLoaded = false; CLOUD.prUrl = null; CLOUD.versions = null; CLOUD.audit = null;
     const g = r.latest?.graph;
     Object.assign(S.proj, PROJ_BLANK); S.env = 'dev';
-    if (g && g.nodes) { S.cloud = g.cloud || r.project.cloud; S.nodes = g.nodes; S.seq = Math.max(1, g.seq || 1); if (g.region) S.region[S.cloud] = g.region; if (g.proj) Object.assign(S.proj, g.proj); }
+    if (g && g.nodes) { S.cloud = g.cloud || r.project.cloud; S.nodes = g.nodes; upgradeNodes(); S.seq = Math.max(1, g.seq || 1); if (g.region) S.region[S.cloud] = g.region; if (g.proj) Object.assign(S.proj, g.proj); }
     else { S.cloud = r.project.cloud; S.nodes = []; S.region[S.cloud] = r.project.region; }
     S.proj.name = r.project.name; S.sel = null; S.hist = [];
     CLOUD.version = r.latest?.version || 0;
@@ -1959,6 +1999,174 @@ function pActivity() {
    ${ev.slice(0, 200).map(a => `<tr><td style="white-space:nowrap">${when(a.at)}</td><td>${esc(a.actor || a.actor_kind)}</td><td class="mono" style="font-size:13px">${esc(a.action)}</td><td class="muted">${esc(Object.entries(a.meta || {}).map(([k, v]) => `${k}: ${typeof v === 'object' ? JSON.stringify(v) : v}`).join(' · ').slice(0, 140))}</td></tr>`).join('') || '<tr><td colspan="4" class="muted">Nothing recorded yet.</td></tr>'}
    </tbody></table>` : '<div class="empty">Only owners and admins can see the activity log.</div>'}</div></div></div>`;
 }
+
+// ---------- guided "Create a server" (AWS) ----------
+// Five short steps: the server, its system, its size, how to reach it, review. The result is a complete,
+// working design on the board: network, internet access, firewall, SSH key, server and a fixed public IP.
+// Nothing is left as a blank variable, so the plan runs as is.
+const VMW_STEPS = ['Server', 'System', 'Size', 'Access', 'Review'];
+let VMW = null;
+const vmSupported = () => S.cloud === 'aws';
+
+function vmWizard() {
+  if (!vmSupported()) { toast('The guided server setup is available for AWS projects first. Other clouds are coming next.'); return; }
+  if (typeof guard === 'function' && !guard('edit')) return;
+  VMW = { step: 0, name: ofT('aws_instance').length ? `server-${ofT('aws_instance').length + 1}` : 'web-server', region: S.region.aws,
+    os: 'ubuntu-24.04', size: 't3.micro', disk: 20, pub: true, from: '', web: false, key: '', script: '', nginx: false, err: '', done: null };
+  openDlg('Create a server', '<div id="vmw"></div>');
+  $('dlg').querySelector('.mbox').classList.add('wide');
+  vmRender();
+}
+
+const vmPrice = (w, env) => (PRICE.aws_instance?.m?.[env === 'dev' && S.proj.rightsize ? 't3.micro' : w.size] ?? 0) + w.disk * 0.08 + (w.pub ? (PRICE.aws_eip?.f ?? 3.6) : 0);
+const vmWin = w => w.os === 'windows-2022';
+const vmPort = w => vmWin(w) ? 3389 : 22;
+const vmKeyOk = k => /^(ssh-ed25519|ssh-rsa|ecdsa-sha2-nistp(256|384|521)) [A-Za-z0-9+/=]{40,}( .*)?$/.test(k.trim());
+const vmCidrOk = c => /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})(\/(\d|[12]\d|3[0-2]))?$/.test(c.trim()) && c.trim().split('/')[0].split('.').every(x => +x <= 255);
+const vmCidr = c => c.trim().includes('/') ? c.trim() : c.trim() + '/32';
+const NGINX = '#!/bin/bash\n# Installs the nginx web server and starts it\nif command -v apt-get >/dev/null; then apt-get update -y && apt-get install -y nginx; else dnf install -y nginx; fi\nsystemctl enable --now nginx';
+
+function vmCheck(w) {
+  if (w.step === 0) {
+    if (!/^[a-z][a-z0-9-]{1,38}[a-z0-9]$/.test(w.name)) return 'Use 3 to 40 lower-case letters, digits or dashes, starting with a letter.';
+    if (S.nodes.some(n => n.name === w.name)) return `Something on the board is already called ${w.name}. Pick another name.`;
+  }
+  if (w.step === 2 && !(w.disk >= (vmWin(w) ? 30 : 8) && w.disk <= 1000)) return `Disk size must be between ${vmWin(w) ? 30 : 8} and 1000 GB.`;
+  if (w.step === 3) {
+    if (w.pub && !vmCidrOk(w.from)) return 'Enter the IP address you will connect from, for example 203.0.113.10.';
+    if (!vmKeyOk(w.key)) return 'Paste an SSH public key. It starts with ssh-ed25519 or ssh-rsa (never paste the private key).';
+  }
+  return '';
+}
+
+function vmStepHtml(w) {
+  const reg = REG.aws.map(([k, l]) => `<option value="${k}"${k === w.region ? ' selected' : ''}>${esc(l)} · ${k}</option>`).join('');
+  if (w.step === 0) return `
+    <div class="field"><label for="vm-name">Server name</label><input class="inp" id="vm-name" value="${esc(w.name)}" maxlength="40" autocomplete="off">
+      <small class="muted">Used for the server and everything created with it.</small></div>
+    <div class="field"><label for="vm-region">Region</label><select class="inp" id="vm-region">${reg}</select>
+      <small class="muted">Where the server runs. Pick the one closest to your users.</small></div>
+    <div class="vm-note">Bunyaad will create everything this server needs to work: its own network, internet access, a firewall, your SSH key and a fixed public IP. You can change any of it on the board later.</div>`;
+  if (w.step === 1) return `<p class="explain" style="margin:0 0 10px">The operating system installed on the server. The newest image is picked automatically when you deploy.</p>
+    <div class="vm-grid">${Object.entries(AWS_OS).map(([k, v]) => `<label class="vm-c"><input type="radio" name="vm-os" value="${k}"${k === w.os ? ' checked' : ''}><span><b>${esc(v[0])}</b><small>${k === 'ubuntu-24.04' ? 'Recommended. Most guides use it.' : k === 'windows-2022' ? 'Remote Desktop instead of SSH. Licence included in the price by AWS.' : k === 'amazon-linux-2023' ? 'Made by AWS, tuned for EC2.' : `Log in as ${v[3]}`}</small></span></label>`).join('')}</div>`;
+  if (w.step === 2) { const P = PRICE.aws_instance.m; return `<p class="explain" style="margin:0 0 10px">How much CPU and memory the server gets. You can change it later.</p>
+    <div class="vm-grid">${Object.keys(SIZEL).map(k => `<label class="vm-c"><input type="radio" name="vm-size" value="${k}"${k === w.size ? ' checked' : ''}><span><b>${esc(SIZEL[k])}</b><small>${money(P[k] ?? 0)}/month${k === 't3.micro' ? ' · good for trying things out' : k === 't3.small' ? ' · small websites' : k === 't3.medium' ? ' · apps and small databases' : ''}</small></span></label>`).join('')}</div>
+    ${S.proj.rightsize ? `<p class="vm-note" style="margin-top:10px">Staging and prod use this size. Dev uses the smallest size (${esc(Object.keys(SIZEL)[0])}) to save money; change that in Settings, "Right-size dev".</p>` : ''}
+    <div class="field" style="margin-top:12px"><label for="vm-disk">Disk size (GB)</label><input class="inp" id="vm-disk" type="number" min="${vmWin(w) ? 30 : 8}" max="1000" value="${w.disk}" style="max-width:140px">
+      <small class="muted">SSD (gp3), encrypted. ${money(w.disk * 0.08)}/month.</small></div>`; }
+  if (w.step === 3) return `
+    <div class="field"><span class="lbl">Reachable from the internet?</span>
+      <div class="vm-grid two"><label class="vm-c"><input type="radio" name="vm-pub" value="1"${w.pub ? ' checked' : ''}><span><b>Yes, with a fixed public IP</b><small>You can log in and it can download updates. ${money(PRICE.aws_eip?.f ?? 3.6)}/month for the IP.</small></span></label>
+      <label class="vm-c"><input type="radio" name="vm-pub" value="0"${w.pub ? '' : ' checked'}><span><b>No, private only</b><small>No internet in or out. Reach it from inside the network (VPN).</small></span></label></div></div>
+    ${w.pub ? `<div class="field"><label for="vm-from">Allow ${vmWin(w) ? 'Remote Desktop' : 'SSH'} login from this IP</label>
+      <div class="cl-inline" style="margin:0"><input class="inp mono" id="vm-from" value="${esc(w.from)}" placeholder="203.0.113.10" autocomplete="off"><button class="btn" type="button" data-vm="myip">Use my IP</button></div>
+      <small class="muted">Only this address can try to log in (port ${vmPort(w)}). Everyone else is blocked.</small></div>
+    <label class="vm-chk"><input type="checkbox" id="vm-web"${w.web ? ' checked' : ''}> It is a website: open HTTP and HTTPS (ports 80 and 443) to everyone</label>` : ''}
+    <div class="field" style="margin-top:12px"><label for="vm-key">Your SSH public key</label>
+      <textarea class="inp mono" id="vm-key" style="min-height:74px" placeholder="ssh-ed25519 AAAAC3Nza… you@laptop" spellcheck="false">${esc(w.key)}</textarea>
+      <small class="muted">${vmWin(w) ? 'Windows uses it to give you the Administrator password.' : 'You log in with the matching private key, which never leaves your computer.'}</small>
+      <details class="vm-help"><summary>I don't have one</summary><p>On your computer, open a terminal (on Windows: PowerShell) and run:</p><pre class="mono">ssh-keygen -t ed25519</pre><p>Press Enter for each question, then show the public key and paste it here:</p><pre class="mono">cat ~/.ssh/id_ed25519.pub</pre></details></div>
+    ${vmWin(w) ? '' : `<label class="vm-chk"><input type="checkbox" id="vm-nginx"${w.nginx ? ' checked' : ''}> Install a web server (nginx) when it starts</label>
+    <details class="vm-help"${w.script && !w.nginx ? ' open' : ''}><summary>Startup script (optional)</summary><textarea class="inp mono" id="vm-script" style="min-height:90px" placeholder="#!/bin/bash&#10;apt-get install -y git" spellcheck="false">${esc(w.nginx ? '' : w.script)}</textarea><small class="muted">Runs once, as root, the first time the server starts.</small></details>`}`;
+  // review
+  const os = AWS_OS[w.os], items = [
+    ['Network', `${w.name}-network`, 'A private network (VPC) just for this server'],
+    ['Subnet', `${w.name}-${w.pub ? 'public' : 'private'}`, 'The part of the network the server sits in'],
+    ...(w.pub ? [['Internet gateway', `${w.name}-igw`, 'Connects the network to the internet']] : []),
+    ['Route table', `${w.name}-${w.pub ? 'public' : 'private'}-rt`, w.pub ? 'Sends internet traffic through the gateway' : 'Keeps traffic inside the network'],
+    ['Firewall', `${w.name}-firewall`, w.pub ? `${vmWin(w) ? 'Remote Desktop' : 'SSH'} only from ${vmCidr(w.from)}${w.web ? '; HTTP and HTTPS from everyone' : ''}` : 'Logins only from inside the network'],
+    ['SSH key', `${w.name}-key`, 'Your public key, so only you can log in'],
+    ['Server', w.name, `${os[0]}, ${SIZEL[w.size]}, ${w.disk} GB encrypted disk`],
+    ...(w.pub ? [['Public IP', `${w.name}-ip`, 'A fixed address that stays the same after restarts']] : []),
+  ];
+  return `<div class="vm-sum"><div><small>Monthly estimate (prod)</small><b>${money(vmPrice(w))}</b><small>${S.proj.rightsize ? `dev ${money(vmPrice(w, 'dev'))} on the smallest size · ` : ''}list prices, ${esc(w.region)}; data transfer extra</small></div><div><small>Log in with</small><b class="mono" style="font-size:13px">${w.pub ? (vmWin(w) ? 'Remote Desktop' : `ssh ${os[3]}@&lt;public IP&gt;`) : 'VPN only'}</b><small>the IP is shown after the first deploy</small></div></div>
+    <p class="explain" style="margin:12px 0 8px">These ${items.length} pieces are added to your board:</p>
+    <div class="vm-list">${items.map(([k, nm, why]) => `<div><b>${esc(k)}</b><span class="mono">${esc(nm)}</span><small>${esc(why)}</small></div>`).join('')}</div>`;
+}
+
+function vmRender() {
+  const w = VMW, box = $('vmw'); if (!box) return;
+  if (w.done) {
+    const os = AWS_OS[w.os];
+    box.innerHTML = `<div class="mb"><div class="vm-ok"><b>${esc(w.name)} is on your board</b><p class="muted">Nothing is created in AWS yet. That happens when you deploy.</p></div>
+      <ol class="vm-next"><li><b>Save</b> the design (Ctrl S).</li><li><b>Deploy</b>: open the ${CLOUD.on ? 'Deploy' : 'Changes'} tab, run a <b>plan</b> and check what will be created, then apply.</li>
+      <li><b>Log in</b>: after the apply, the outputs show the public IP and ${w.pub ? (vmWin(w) ? 'how to connect with Remote Desktop' : `the command, for example <span class="mono">ssh ${os[3]}@203.0.113.25</span>`) : 'the private IP'}.</li></ol>
+      <div class="vm-foot"><span></span><button class="btn pri" data-vm="close">Done</button></div></div>`;
+    return;
+  }
+  box.innerHTML = `<div class="mb"><ol class="vm-steps">${VMW_STEPS.map((s, i) => `<li class="${i < w.step ? 'd' : i === w.step ? 'on' : ''}"><span>${i + 1}</span>${s}</li>`).join('')}</ol>
+    <div class="vm-body">${vmStepHtml(w)}</div>${w.err ? `<p class="vm-err" role="alert">${esc(w.err)}</p>` : ''}
+    <div class="vm-foot">${w.step ? '<button class="btn" data-vm="back">Back</button>' : '<button class="btn ghost" data-vm="close">Cancel</button>'}
+      <span class="muted" style="font-size:12.5px">${money(vmPrice(w))}/month</span>
+      <button class="btn pri" data-vm="next">${w.step === VMW_STEPS.length - 1 ? 'Create server' : 'Next'}</button></div></div>`;
+  // focus the first field only when a new step opens; never while someone is typing (it would move their text)
+  if (w.focused !== w.step) { w.focused = w.step; const f = box.querySelector('input:not([type=radio]):not([type=checkbox]),textarea'); if (f && w.step !== 4) f.focus(); }
+}
+
+function vmRead() {
+  const w = VMW, v = id => $(id)?.value, c = id => $(id)?.checked, r = n => document.querySelector(`[name=${n}]:checked`)?.value;
+  if ($('vm-name')) w.name = v('vm-name').trim().toLowerCase();
+  if ($('vm-region')) w.region = v('vm-region');
+  if (r('vm-os')) { w.os = r('vm-os'); if (vmWin(w) && w.disk < 30) w.disk = 30; }
+  if (r('vm-size')) w.size = r('vm-size');
+  if ($('vm-disk')) w.disk = Math.round(Number(v('vm-disk')) || 0);
+  if (r('vm-pub')) w.pub = r('vm-pub') === '1';
+  if ($('vm-from')) w.from = v('vm-from').trim();
+  if ($('vm-web')) w.web = c('vm-web');
+  if ($('vm-key')) w.key = v('vm-key').trim();
+  if ($('vm-nginx')) w.nginx = c('vm-nginx');
+  if ($('vm-script')) w.script = v('vm-script');
+}
+
+function vmBuild(w) {
+  snap();
+  const wasEmpty = !vis().length, pre = w.name, ref = (n, p, t) => setRef(n, A_(n, p), t, true);
+  S.region.aws = w.region;
+  const vpc = addNode('aws_vpc', { name: `${pre}-network` });
+  const subnet = addNode('aws_subnet', { name: `${pre}-${w.pub ? 'public' : 'private'}` }); ref(subnet, 'vpc_id', vpc);
+  subnet.v.availability_zone = `${w.region}a`;
+  // every subnet gets its own route table; only a public one gets the route to the internet
+  const rt = addNode('aws_route_table', { name: `${pre}-${w.pub ? 'public' : 'private'}-rt` }); ref(rt, 'vpc_id', vpc);
+  if (!w.pub) { rt.v._private = true; subnet.v._private = true; }
+  if (w.pub) { const igw = addNode('aws_internet_gateway', { name: `${pre}-igw` }); ref(igw, 'vpc_id', vpc); ref(rt, 'route.gateway_id', igw); }
+  createJoin(IDX.aws.aws_route_table_association, subnet, rt);
+  const port = vmPort(w);
+  const sg = addNode('aws_security_group', { name: `${pre}-firewall`, v: { 'ingress.description': vmWin(w) ? 'Remote Desktop' : 'SSH', 'ingress.from_port': port, 'ingress.to_port': port,
+    'ingress.cidr_blocks': w.pub ? vmCidr(w.from) : vpc.v.cidr_block, _web_ports: w.pub && w.web } });
+  ref(sg, 'vpc_id', vpc);
+  const key = addNode('aws_key_pair', { name: `${pre}-key`, v: { public_key: encJ('public_key', w.key) } });
+  const script = vmWin(w) ? '' : (w.nginx ? NGINX : w.script);
+  const vm = addNode('aws_instance', { name: pre, v: { _os: w.os, instance_type: w.size, 'root_block_device.volume_size': w.disk, user_data: encJ('user_data', script) } });
+  ref(vm, 'subnet_id', subnet); vm.v.vpc_security_group_ids = [sg.id]; ref(vm, 'key_name', key);
+  if (w.pub) { const ip = addNode('aws_eip', { name: `${pre}-ip` }); ref(ip, 'instance', vm); }
+  prune();
+  if (wasEmpty) autoLayout(); else placeNew();
+  S.sel = vm.id; S.page = 'design';
+  log(`Created server ${pre} with the guided setup`);
+  return vm;
+}
+
+document.addEventListener('click', async e => {
+  const b = e.target.closest('[data-vm]'); if (!b) return;
+  const act = b.dataset.vm, w = VMW;
+  if (act === 'open') { vmWizard(); return; }
+  if (!w) return;
+  if (act === 'close') { VMW = null; closeDlg(); $('dlg').querySelector('.mbox')?.classList.remove('wide'); render(); return; }
+  vmRead();
+  if (act === 'back') { w.err = ''; w.step = Math.max(0, w.step - 1); vmRender(); return; }
+  if (act === 'myip') {
+    try { const r = await fetch('/api/my-ip', { cache: 'no-store' }); const j = r.ok ? await r.json() : null; if (j?.ip && vmCidrOk(j.ip)) { w.from = j.ip; w.err = ''; } else throw 0; }
+    catch { w.err = 'Could not detect your IP here. Search "what is my IP" in your browser and type it in.'; }
+    vmRender(); return;
+  }
+  if (act === 'next') {
+    w.err = vmCheck(w); if (w.err) { vmRender(); return; }
+    if (w.step < VMW_STEPS.length - 1) { w.step++; vmRender(); return; }
+    vmBuild(w); w.done = true; render(); vmRender();
+  }
+});
+document.addEventListener('change', e => { if (VMW && e.target.closest('#vmw') && e.target.matches('input[type=radio],input[type=checkbox]')) { vmRead(); vmRender(); } });
+document.addEventListener('keydown', e => { if (VMW && e.key === 'Enter' && e.target.closest('#vmw') && e.target.tagName !== 'TEXTAREA') { e.preventDefault(); document.querySelector('#vmw [data-vm=next]')?.click(); } });
 
 // ---------- boot ----------
 seedActivity();
