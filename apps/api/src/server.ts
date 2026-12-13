@@ -70,6 +70,8 @@ export async function build(opts: { logger?: boolean } = {}): Promise<FastifyIns
   });
 
   app.get('/healthz', async () => ({ ok: true }));
+  // The caller's public IP, so the server wizard can limit SSH to it. Behind the load balancer, req.ip is the client.
+  app.get('/api/my-ip', async req => ({ ip: req.ip }));
   app.get('/readyz', async () => { await q('SELECT 1'); return { ok: true }; });
 
   await app.register(authRoutes);

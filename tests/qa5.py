@@ -28,9 +28,10 @@ def validate(F,ctx):
     defs=re.findall(r'^resource "([\w]+)" "([\w]+)"',main,re.M)
     chk(len(defs)==len(set(defs)), f'{ctx}: duplicate resource addresses {[d for d in defs if defs.count(d)>1][:3]}')
     D=set(defs)
+    DS=set(re.findall(r'^data "([\w]+)" "([\w]+)"',main,re.M))
     code=re.sub(r'#.*','',main)
-    for t,n in re.findall(r'\b((?:aws|azurerm|google|oci|digitalocean)_[a-z0-9_]+)\.([a-z0-9_]+)\.[a-z_]',code):
-        chk((t,n) in D, f'{ctx}: dangling reference {t}.{n}')
+    for pre,t,n in re.findall(r'(\bdata\.)?\b((?:aws|azurerm|google|oci|digitalocean)_[a-z0-9_]+)\.([a-z0-9_]+)\.[a-z_]',code):
+        chk((t,n) in (DS if pre else D), f'{ctx}: dangling reference {pre}{t}.{n}')
     vars_=set(re.findall(r'^variable "(\w+)"',F['variables.tf'],re.M))
     for v in set(re.findall(r'\bvar\.(\w+)',allc)):
         chk(v in vars_, f'{ctx}: undeclared var.{v}')

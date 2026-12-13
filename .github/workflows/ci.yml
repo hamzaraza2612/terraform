@@ -55,6 +55,9 @@ jobs:
         run: sudo env "PATH=$PATH" "ISO_DB=$ISO_DB" "ISO_EXPECT_INTERNET=$ISO_EXPECT_INTERNET" "HOME=$HOME" python3 tests/runner_isolation.py
       - name: Credential guard accepts every design the app generates (5 clouds)
         run: python3 tests/guard_generated.py
+      - name: Guided server setup (browser) and its code validated with the real AWS provider
+        env: { VALIDATE: "1" }
+        run: python3 tests/vm_wizard.py
       - name: Go-live check (NOT READY for broken or unsafe settings, READY for complete ones, real migrated database)
         env:
           PREFLIGHT_DB: postgres://postgres:postgres@localhost:5432/bunyaad_e2e
